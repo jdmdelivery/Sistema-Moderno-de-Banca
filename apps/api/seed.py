@@ -88,7 +88,7 @@ def sembrar_si_vacio(db):
             moneda="DOP",
             siguiente_ticket=1,
             plazo_vencimiento_dias=90,
-            monto_min_jugada=D(5),
+            monto_min_jugada=D(1),
             monto_max_jugada=D(5000),
         )
     )
@@ -132,6 +132,21 @@ def sembrar_si_vacio(db):
                 )
             )
     db.commit()
+
+
+def asegurar_monto_min_jugada(db):
+    """Permite vender desde RD$1 (palé, quiniela, etc.).
+
+    Antes el mínimo del consorcio era 5. Idempotente: solo baja a 1 si aún
+    está en el valor antiguo; no toca un máximo ni un mínimo ya personalizado
+    distinto de 5.
+    """
+    consorcio = db.query(Consorcio).first()
+    if consorcio is None:
+        return
+    if D(consorcio.monto_min_jugada) == D(5):
+        consorcio.monto_min_jugada = D(1)
+        db.commit()
 
 
 def asegurar_tripleta(db):

@@ -34,7 +34,7 @@ class Consorcio(Base):
     moneda = Column(String(8), nullable=False, default="DOP")
     siguiente_ticket = Column(Integer, nullable=False, default=1)
     plazo_vencimiento_dias = Column(Integer, nullable=False, default=90)
-    monto_min_jugada = Column(DINERO, nullable=False, default=5)
+    monto_min_jugada = Column(DINERO, nullable=False, default=1)
     monto_max_jugada = Column(DINERO, nullable=False, default=5000)
     creado_en = Column(DateTime, nullable=False, default=ahora_local)
 

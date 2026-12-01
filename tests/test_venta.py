@@ -98,8 +98,13 @@ def test_venta_ticket_mixto_con_un_sorteo_cerrado_se_rechaza_entero(entorno, fij
 def test_venta_montos_fuera_de_rango(entorno):
     b = entorno.banca(saldo=100000)
     s = entorno.sorteo_id("La Primera 12")
-    r1 = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "01", "monto": 1}])
-    assert r1.status_code == 400 and "mínimo" in r1.json()["detail"]
+    # Mínimo vigente: RD$1. Por debajo se rechaza; 1 y 5 son válidos.
+    r0 = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "01", "monto": 0.5}])
+    assert r0.status_code == 400 and "mínimo" in r0.json()["detail"]
+    r1 = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "01", "monto": 1}])
+    assert float(r1["total"]) == 1.00
+    r_pl = entorno.vender_ok(b["headers"], [{"tipo": "PL", "sorteos": [s], "numeros": "12-34", "monto": 1}])
+    assert float(r_pl["total"]) == 1.00
     r2 = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "01", "monto": 99999}])
     assert r2.status_code == 400 and "máximo" in r2.json()["detail"]
 

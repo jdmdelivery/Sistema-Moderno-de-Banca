@@ -71,6 +71,7 @@ def init_db():
     from . import models  # noqa: F401  (registra los modelos)
     from .seed import (
         aplicar_catalogo_sorteos,
+        asegurar_monto_min_jugada,
         asegurar_tripleta,
         sembrar_si_vacio,
         sembrar_sucursal_prueba,
@@ -82,6 +83,7 @@ def init_db():
     try:
         sembrar_si_vacio(db)
         asegurar_tripleta(db)
+        asegurar_monto_min_jugada(db)
         aplicar_catalogo_sorteos(db)
         sembrar_sucursal_prueba(db)
     finally:
