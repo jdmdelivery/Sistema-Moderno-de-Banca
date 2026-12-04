@@ -33,9 +33,19 @@ function esc(s) {
 }
 function fmt(n) { return "$" + Number(n || 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function hoyISO() {
-  const d = new Date();
-  const p = (x) => String(x).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  // Siempre el día civil de América/Santo_Domingo (no el del navegador).
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Santo_Domingo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch (_) {
+    const d = new Date();
+    const p = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
 }
 function msg(id, texto, ok = true) {
   const el = $(id);
@@ -758,7 +768,7 @@ function marcarChipInicio(tipo) {
 function pintarResultadosDashboard(datos) {
   const destino = $("#inicio-res-tabla");
   if (!destino) return;
-  const filas = datos.sorteos || [];
+  const filas = (datos && datos.sorteos) || [];
   if (!filas.length) {
     destino.innerHTML = '<p class="nota">Sin loterías para esa fecha.</p>';
     return;
@@ -789,17 +799,28 @@ function pintarResultadosDashboard(datos) {
   </table></div>`;
 }
 
+function errorResultadosDashboard(texto) {
+  const destino = $("#inicio-res-tabla");
+  const aviso = texto || "No se pudieron cargar los resultados.";
+  if (destino) {
+    destino.innerHTML = `<p class="msg error" id="inicio-res-error">${esc(aviso)}</p>`;
+  }
+  msg("#inicio-res-msg", aviso, false);
+}
+
 async function cargarResultadosDashboard(fecha) {
   const input = $("#ini-res-fecha");
   const elegida = (fecha || (input && input.value) || "").trim();
   const q = elegida ? `?fecha=${encodeURIComponent(elegida)}` : "";
   try {
     const datos = await api("/resultados/tablero" + q);
-    if (input) input.value = datos.hoy;
+    // El selector muestra el día consultado; no lo pise con otro valor.
+    if (input) input.value = datos.fecha || datos.hoy || elegida || hoyISO();
     pintarResultadosDashboard(datos);
-    msg("#inicio-res-msg", `${datos.sorteos.length} sorteo(s) · ${datos.zona}`, true);
+    const n = (datos.sorteos || []).length;
+    msg("#inicio-res-msg", `${n} sorteo(s) · ${datos.zona || "America/Santo_Domingo"}`, true);
   } catch (e) {
-    msg("#inicio-res-msg", e.message, false);
+    errorResultadosDashboard(e.message || "No se pudieron cargar los resultados.");
   }
 }
 
@@ -828,11 +849,12 @@ async function cargarInicio(desde, hasta, chip) {
   msg("#inicio-msg", "");
   // Resultados: fecha propia (hoy RD la primera vez); no sigue el rango del resumen.
   const resFecha = $("#ini-res-fecha");
-  if (resFecha && !resFecha.value) resFecha.value = r.hoy;
+  const hoyRd = r.hoy || hoyISO();
+  if (resFecha && !resFecha.value) resFecha.value = hoyRd;
   try {
-    await cargarResultadosDashboard(resFecha && resFecha.value ? resFecha.value : r.hoy);
+    await cargarResultadosDashboard(resFecha && resFecha.value ? resFecha.value : hoyRd);
   } catch (e) {
-    msg("#inicio-res-msg", e.message || "No se pudo cargar resultados", false);
+    errorResultadosDashboard(e.message || "No se pudieron cargar los resultados.");
   }
 }
 
@@ -3063,6 +3085,14 @@ function rvrParametros() {
   return q;
 }
 
+function rvrBancaPropiaId() {
+  // Admin/supervisor de una banca: su sucursal, para no mezclar el consorcio en el pie.
+  if (!YO || !YO.sucursal_id) return "";
+  if (esSuperAdmin()) return "";
+  if (YO.rol !== "admin" && YO.rol !== "supervisor") return "";
+  return String(YO.sucursal_id);
+}
+
 function rvrPoblarSelects() {
   const f = RVR.filtros || { grupos: [], bancas: [], rutas: [] };
   const gSel = $("#rvr-grupo");
@@ -3078,7 +3108,10 @@ function rvrPoblarSelects() {
   const bid = bSel.value;
   bSel.innerHTML = '<option value="">TODAS LAS BANCAS</option>' +
     bancas.map((b) => `<option value="${b.id}">${esc(b.codigo)} — ${esc(b.nombre)}</option>`).join("");
-  if (bid && [...bSel.options].some((o) => o.value === bid)) bSel.value = bid;
+  const propia = rvrBancaPropiaId();
+  // Admin de sucursal: siempre su banca (no conservar un valor ajeno del select).
+  if (propia && [...bSel.options].some((o) => o.value === propia)) bSel.value = propia;
+  else if (bid && [...bSel.options].some((o) => o.value === bid)) bSel.value = bid;
   const rutas = f.rutas || [];
   rSel.innerHTML = '<option value="">TODAS LAS RUTAS</option>' +
     rutas.map((r) => `<option value="${esc(r.id)}">${esc(r.nombre)}</option>`).join("");
@@ -3918,7 +3951,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#ini-consultar").addEventListener("click", () => cargarInicio($("#ini-desde").value, $("#ini-hasta").value, null).catch((e) => msg("#inicio-msg", e.message, false)));
   if ($("#ini-res-fecha")) {
     $("#ini-res-fecha").addEventListener("change", () => {
-      cargarResultadosDashboard($("#ini-res-fecha").value).catch((e) => msg("#inicio-res-msg", e.message, false));
+      cargarResultadosDashboard($("#ini-res-fecha").value).catch((e) => {
+        errorResultadosDashboard(e.message || "No se pudieron cargar los resultados.");
+      });
     });
   }
   $("#btn-login").addEventListener("click", entrar);
@@ -4056,7 +4091,11 @@ document.addEventListener("DOMContentLoaded", () => {
   if ($("#btn-rvr-ver")) $("#btn-rvr-ver").addEventListener("click", () => verVentasResumido(false));
   if ($("#btn-rvr-cajeros")) $("#btn-rvr-cajeros").addEventListener("click", () => verVentasResumido(true));
   if ($("#btn-rvr-todos")) $("#btn-rvr-todos").addEventListener("click", () => {
-    if ($("#rvr-banca")) $("#rvr-banca").value = "";
+    // Super Admin: todas las bancas. Admin de sucursal: todos los cajeros de SU banca.
+    if ($("#rvr-banca")) {
+      const propia = rvrBancaPropiaId();
+      $("#rvr-banca").value = propia || "";
+    }
     return verVentasResumido(true);
   });
   if ($("#btn-rvr-imprimir")) $("#btn-rvr-imprimir").addEventListener("click", imprimirVentasResumido);

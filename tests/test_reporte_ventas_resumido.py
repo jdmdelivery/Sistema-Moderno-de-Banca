@@ -1195,3 +1195,5 @@ def test_visor_js_omite_subtotal_con_una_banca():
     assert "const varias = rvrTotalBancas(datos) > 1;" in js
     assert "if (varias) filas.push({ tipo: \"subtotal\", grupo: g });" in js
     assert "function rvrPaginasVisor" in js
+    assert "function rvrBancaPropiaId" in js
+    assert "const propia = rvrBancaPropiaId();" in js

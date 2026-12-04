@@ -2689,7 +2689,13 @@ def tablero_resultados(db, hoy=None):
             bool(base.get("confirmado")), hoy, sorteo.hora_cierre, momento,
         )
         filas.append(base)
-    return {"hoy": hoy.isoformat(), "zona": "America/Santo_Domingo", "sorteos": filas}
+    # `hoy` = día oficial RD ahora; `fecha` = día consultado (puede ser otro).
+    return {
+        "hoy": momento.date().isoformat(),
+        "fecha": hoy.isoformat(),
+        "zona": "America/Santo_Domingo",
+        "sorteos": filas,
+    }
 
 
 def consulta_resultados(db, hoy):
@@ -7602,6 +7608,14 @@ def reporte_ventas_resumido(
         raise ErrorServicio(400, "La fecha hasta no puede ser anterior a la fecha desde")
 
     sid = perm.resolver_filtro_sucursal(db, admin, sucursal_id)
+    # Admin de una banca: siempre su sucursal (una fila Total). Compat global
+    # puede listar el consorcio en otras pantallas; este reporte no mezcla.
+    if (
+        getattr(admin, "rol", None) == "admin"
+        and getattr(admin, "sucursal_id", None)
+        and not perm.es_super_admin(admin)
+    ):
+        sid = int(admin.sucursal_id)
     gid = (grupo_id or "").strip().lower() or None
     if gid in ("todos", "todas", "*"):
         gid = None
