@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
-<link rel="stylesheet" href="/static/style.css?v=rvr-visor-2">
+<link rel="stylesheet" href="/static/style.css?v=usu-form-sep-1">
 </head>
 <body class="sin-sesion">
 <div id="login" class="login-overlay" role="dialog" aria-modal="true" aria-labelledby="login-titulo">
@@ -49,6 +49,7 @@
     <button type="button" class="navbtn" data-sec="inicio"><span class="nav-ico">🏠</span> Dashboard</button>
     <button type="button" class="navbtn" data-sec="tickets"><span class="nav-ico">🎫</span> Tickets</button>
     <button type="button" class="navbtn" data-sec="usuarios"><span class="nav-ico">👤</span> Usuarios</button>
+    <button type="button" class="navbtn" data-sec="usuario-form"><span class="nav-ico">＋</span> Crear usuario</button>
     <button type="button" class="navbtn" data-sec="control-cajeros"><span class="nav-ico">⚖</span> Control de cajeros</button>
     <button type="button" class="navbtn" data-sec="ventas-cajeros"><span class="nav-ico">📊</span> Ventas por cajero</button>
     <button type="button" class="navbtn" data-sec="ventas-resumido"><span class="nav-ico">📋</span> Lotería · Ventas resumido</button>
@@ -88,6 +89,7 @@
     <button type="button" class="nav-grupo-titulo" aria-expanded="true">Personal</button>
     <div class="nav-grupo-items">
       <button type="button" class="navbtn" data-sec="usuarios"><span class="nav-ico">👤</span> Usuarios</button>
+      <button type="button" class="navbtn" data-sec="usuario-form"><span class="nav-ico">＋</span> Crear usuario</button>
       <button type="button" class="navbtn" data-sec="control-cajeros"><span class="nav-ico">⚖</span> CONTROL DE CAJEROS</button>
     </div>
   </div>
@@ -277,12 +279,23 @@
     </select></label>
     <button type="button" id="btn-usu-filtrar" class="btn">FILTRAR</button>
   </div>
+  <p id="usu-lista-msg" class="msg"></p>
   <div id="usu-tabla"></div>
-  <h3>Crear / editar usuario</h3>
-  <div class="form">
+</section>
+
+<section id="sec-usuario-form" class="seccion">
+  <button type="button" id="btn-usu-volver" class="btn usu-volver">← Volver a Usuarios</button>
+  <div class="usu-hero" aria-label="Formulario de usuario">
+    <span class="usu-hero-ico" aria-hidden="true">＋</span>
+    <div class="usu-hero-txt">
+      <h2 id="usu-form-titulo">Crear usuario</h2>
+      <p class="nota">Complete los datos y pulse GUARDAR. Los permisos y la aprobación siguen las reglas actuales de su rol.</p>
+    </div>
+  </div>
+  <div class="form usu-form-campos">
     <input type="hidden" id="usu-id">
-    <label>Nombre<input id="usu-nombre"></label>
-    <label>Usuario<input id="usu-usuario"></label>
+    <label>Nombre<input id="usu-nombre" autocomplete="name"></label>
+    <label>Usuario<input id="usu-usuario" autocomplete="username"></label>
     <label>Rol<select id="usu-rol">
       <option value="operador">Operador (terminal)</option>
       <option value="supervisor">Supervisor (panel)</option>
@@ -291,10 +304,12 @@
     </select></label>
     <label id="usu-sucursal-label">Sucursal<select id="usu-sucursal"></select></label>
     <p id="usu-alcance-nota" class="nota" hidden></p>
-    <label>Contraseña<input id="usu-clave" type="password" placeholder="(sin cambio si se deja vacío)"></label>
+    <label>Contraseña<input id="usu-clave" type="password" placeholder="(sin cambio si se deja vacío)" autocomplete="new-password"></label>
     <label class="check"><input id="usu-activo" type="checkbox" checked> Activo al crear</label>
-    <button id="btn-usu-guardar" class="btn primario">GUARDAR</button>
-    <button id="btn-usu-limpiar" class="btn">Limpiar</button>
+    <div class="usu-form-acciones">
+      <button type="button" id="btn-usu-guardar" class="btn primario">GUARDAR</button>
+      <button type="button" id="btn-usu-limpiar" class="btn">Limpiar</button>
+    </div>
     <p id="usu-msg" class="msg"></p>
   </div>
 </section>
@@ -957,6 +972,6 @@
 </section>
 </main>
 
-<script src="/static/app.js?v=rvr-visor-2"></script>
+<script src="/static/app.js?v=usu-form-sep-1"></script>
 </body>
 </html>

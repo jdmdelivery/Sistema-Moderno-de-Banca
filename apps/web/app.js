@@ -526,6 +526,12 @@ function onResizeMenu() {
     }
   }
 }
+function marcarNavActiva(sec, opts) {
+  opts = opts || {};
+  // Al editar desde la lista, el menú sigue en Usuarios (no en Crear usuario).
+  const secNav = (sec === "usuario-form" && opts.editando) ? "usuarios" : sec;
+  $$(".navbtn").forEach((b) => b.classList.toggle("activo", b.dataset.sec === secNav));
+}
 function ir(sec, opts) {
   opts = opts || {};
   asegurarHistorial();
@@ -541,7 +547,7 @@ function ir(sec, opts) {
       }
       cerrarMenuMovil();
       SECCION_ACTIVA = sec;
-      $$(".navbtn").forEach((b) => b.classList.toggle("activo", b.dataset.sec === sec));
+      marcarNavActiva(sec, opts);
       sincronizarCentroVentas(sec);
       $$(".seccion").forEach((s) => s.classList.toggle("activo", s.id === "sec-" + sec));
     }
@@ -558,12 +564,12 @@ function ir(sec, opts) {
   }
   cerrarMenuMovil();
   SECCION_ACTIVA = sec;
-  $$(".navbtn").forEach((b) => b.classList.toggle("activo", b.dataset.sec === sec));
+  marcarNavActiva(sec, opts);
   sincronizarCentroVentas(sec);
   $$(".seccion").forEach((s) => s.classList.toggle("activo", s.id === "sec-" + sec));
   const cargar = {
     inicio: cargarInicio, super: cargarSuperAdmin, sucursales: cargarSucursales, terminales: cargarTerminales,
-    usuarios: cargarUsuarios, "ventas-cajeros": cargarVentasCajeros,
+    usuarios: cargarUsuarios, "usuario-form": cargarUsuarioForm, "ventas-cajeros": cargarVentasCajeros,
     "control-cajeros": cargarControlCajeros,
     sorteos: cargarSorteos, tabla: cargarTabla,
     limites: cargarLimites, resultados: cargarResultados, tickets: cargarTicketsLista,
@@ -1065,6 +1071,34 @@ function pintarUsuarios(usuarios, soyAdmin) {
     columnas.map((c) => `<th>${esc(c)}</th>`).join("") +
     `</tr></thead><tbody>${filas.join("")}</tbody></table></div>`;
 }
+function mensajeListaUsuarios(texto, ok = true) {
+  msg("#usu-lista-msg", texto, ok);
+}
+function tituloUsuarioForm(texto) {
+  const t = $("#usu-form-titulo");
+  if (t) t.textContent = texto;
+}
+function prepararCrearUsuario() {
+  limpiarUsuario();
+  msg("#usu-msg", "");
+  tituloUsuarioForm("Crear usuario");
+}
+async function cargarUsuarioForm() {
+  aplicarVisibilidadRol();
+  const prevSuc = $("#usu-sucursal") ? $("#usu-sucursal").value : "";
+  const prevDisabled = $("#usu-sucursal") ? $("#usu-sucursal").disabled : false;
+  if (!SUCURSALES.length) await cargarCatalogos();
+  else {
+    const suc = (extra) => opciones(SUCURSALES, (s) => s.id, (s) => `${s.codigo} — ${s.nombre}`, extra || "");
+    $("#usu-sucursal").innerHTML = suc('<option value="">— Sin sucursal —</option>');
+    if (prevSuc) $("#usu-sucursal").value = prevSuc;
+    $("#usu-sucursal").disabled = prevDisabled;
+  }
+  aplicarVisibilidadRol();
+  const id = $("#usu-id") && $("#usu-id").value;
+  tituloUsuarioForm(id ? "Editar usuario" : "Crear usuario");
+  window.requestAnimationFrame(() => fijarScroll(0));
+}
 async function cargarUsuarios() {
   aplicarVisibilidadRol();
   const filtro = ($("#usu-filtro") && $("#usu-filtro").value) || "";
@@ -1074,23 +1108,27 @@ async function cargarUsuarios() {
   const soyAdmin = esAdminPanel();
   window._usuarios = usuarios;
   pintarUsuarios(usuarios, soyAdmin);
+  if (window._usuariosFlash) {
+    mensajeListaUsuarios(window._usuariosFlash, true);
+    window._usuariosFlash = "";
+  }
   // Evitar que el re-render de la lista tire el scroll al inicio (Safari iPhone).
   window.requestAnimationFrame(() => window.scrollTo(0, y));
 }
 function editarUsuario(id) {
   const u = (window._usuarios || []).find((x) => x.id === id); if (!u) return;
-  if (u.eliminado) { msg("#usu-msg", "Un usuario eliminado no se puede editar", false); return; }
-  const y = window.scrollY || window.pageYOffset || 0;
+  if (u.eliminado) { mensajeListaUsuarios("Un usuario eliminado no se puede editar", false); return; }
   $("#usu-id").value = u.id; $("#usu-nombre").value = u.nombre; $("#usu-usuario").value = u.usuario;
   $("#usu-rol").value = u.rol; $("#usu-sucursal").value = u.sucursal_id || "";
   $("#usu-clave").value = ""; $("#usu-activo").checked = u.activo;
+  tituloUsuarioForm("Editar usuario");
   msg("#usu-msg", `Editando ${u.usuario}`);
-  // No forzar focus: en iPhone focus() hace scrollIntoView y puede saltar la vista.
-  window.requestAnimationFrame(() => window.scrollTo(0, y));
+  ir("usuario-form", { editando: true });
 }
 function limpiarUsuario() {
-  ["#usu-id", "#usu-nombre", "#usu-usuario", "#usu-clave"].forEach((i) => $(i).value = "");
-  $("#usu-activo").checked = true;
+  ["#usu-id", "#usu-nombre", "#usu-usuario", "#usu-clave"].forEach((i) => { if ($(i)) $(i).value = ""; });
+  if ($("#usu-activo")) $("#usu-activo").checked = true;
+  tituloUsuarioForm("Crear usuario");
 }
 async function guardarUsuario() {
   const id = $("#usu-id").value;
@@ -1107,7 +1145,9 @@ async function guardarUsuario() {
   };
   try {
     if (id) await put(`/usuarios/${id}`, body); else await post("/usuarios", body);
-    msg("#usu-msg", "Usuario guardado ✔"); limpiarUsuario(); await cargarUsuarios();
+    limpiarUsuario();
+    window._usuariosFlash = "Usuario guardado ✔";
+    ir("usuarios");
   } catch (e) { msg("#usu-msg", e.message, false); }
 }
 async function bloquearUsuario(id) {
@@ -1115,19 +1155,19 @@ async function bloquearUsuario(id) {
   if (!confirm(`¿BLOQUEAR a ${u.nombre} (${u.usuario})?\nPerderá el acceso de inmediato en SUNMI y en el panel. Su caja y tickets no se modifican.`)) return;
   try {
     await post(`/usuarios/${id}/bloquear`);
-    msg("#usu-msg", `${u.usuario} quedó BLOQUEADO.`);
+    mensajeListaUsuarios(`${u.usuario} quedó BLOQUEADO.`);
     await cargarUsuarios();
-  } catch (e) { msg("#usu-msg", e.message, false); }
+  } catch (e) { mensajeListaUsuarios(e.message, false); }
 }
 async function desbloquearUsuario(id) {
   const u = (window._usuarios || []).find((x) => x.id === id); if (!u) return;
-  if (u.eliminado) { msg("#usu-msg", "Un usuario eliminado no se puede desbloquear", false); return; }
+  if (u.eliminado) { mensajeListaUsuarios("Un usuario eliminado no se puede desbloquear", false); return; }
   if (!confirm(`¿DESBLOQUEAR a ${u.nombre} (${u.usuario})?\nPodrá iniciar sesión de nuevo con sus credenciales.`)) return;
   try {
     await post(`/usuarios/${id}/desbloquear`);
-    msg("#usu-msg", `${u.usuario} quedó ACTIVO.`);
+    mensajeListaUsuarios(`${u.usuario} quedó ACTIVO.`);
     await cargarUsuarios();
-  } catch (e) { msg("#usu-msg", e.message, false); }
+  } catch (e) { mensajeListaUsuarios(e.message, false); }
 }
 async function eliminarUsuario(id) {
   const u = (window._usuarios || []).find((x) => x.id === id); if (!u) return;
@@ -1141,11 +1181,11 @@ async function eliminarUsuario(id) {
   const motivo = prompt("Motivo de la eliminación (opcional):", "") || "";
   try {
     const r = await post(`/usuarios/${id}/eliminar`, { confirmar: true, motivo });
-    msg("#usu-msg", r.modo === "fisica"
+    mensajeListaUsuarios(r.modo === "fisica"
       ? `${u.usuario} eliminado definitivamente.`
       : `${u.usuario} quedó ELIMINADO (historial conservado).`);
     await cargarUsuarios();
-  } catch (e) { msg("#usu-msg", e.message, false); }
+  } catch (e) { mensajeListaUsuarios(e.message, false); }
 }
 
 /* ----------------------------------------------------- diseño ticket panel */
@@ -3967,7 +4007,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-salir").addEventListener("click", salir);
   $("#btn-menu").addEventListener("click", alternarMenuMovil);
   $("#nav-fondo").addEventListener("click", cerrarMenuMovil);
-  $$(".navbtn").forEach((b) => b.addEventListener("click", () => ir(b.dataset.sec)));
+  $$(".navbtn").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.sec === "usuario-form") prepararCrearUsuario();
+    ir(b.dataset.sec);
+  }));
   $$(".nav-grupo-titulo").forEach((b) => b.addEventListener("click", () => {
     const grupo = b.closest(".nav-grupo");
     if (!grupo) return;
@@ -3994,10 +4037,15 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-suc-limpiar").addEventListener("click", limpiarSucursal);
   $("#btn-recargar").addEventListener("click", recargarSaldo);
   $("#btn-movimientos").addEventListener("click", () => verMovimientos().catch((e) => alert(e.message)));
-  $("#btn-usu-guardar").addEventListener("click", guardarUsuario);
-  $("#btn-usu-limpiar").addEventListener("click", limpiarUsuario);
-  if ($("#btn-usu-filtrar")) $("#btn-usu-filtrar").addEventListener("click", () => cargarUsuarios().catch((e) => msg("#usu-msg", e.message, false)));
-  if ($("#usu-filtro")) $("#usu-filtro").addEventListener("change", () => cargarUsuarios().catch((e) => msg("#usu-msg", e.message, false)));
+  $("#btn-usu-guardar").addEventListener("click", () => guardarUsuario().catch((e) => msg("#usu-msg", e.message, false)));
+  $("#btn-usu-limpiar").addEventListener("click", () => { limpiarUsuario(); msg("#usu-msg", ""); });
+  if ($("#btn-usu-volver")) $("#btn-usu-volver").addEventListener("click", () => {
+    limpiarUsuario();
+    msg("#usu-msg", "");
+    ir("usuarios");
+  });
+  if ($("#btn-usu-filtrar")) $("#btn-usu-filtrar").addEventListener("click", () => cargarUsuarios().catch((e) => mensajeListaUsuarios(e.message, false)));
+  if ($("#usu-filtro")) $("#usu-filtro").addEventListener("change", () => cargarUsuarios().catch((e) => mensajeListaUsuarios(e.message, false)));
   if ($("#btn-vc-ver")) $("#btn-vc-ver").addEventListener("click", () => refrescarVentasCajeros());
   if ($("#vc-chips")) {
     $$("#vc-chips .btn").forEach((b) => b.addEventListener("click", () => {

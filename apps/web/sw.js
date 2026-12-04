@@ -1,12 +1,12 @@
 /* Service worker del Panel. Solo cachea la cáscara estática.
    Nunca guarda tokens, tickets, saldos ni respuestas de la API. */
-const CACHE = "banca-admin-shell-v19-rvr-visor";
+const CACHE = "banca-admin-shell-v20-usu-form-sep";
 const SHELL = [
   "/",
   "/static/style.css",
-  "/static/style.css?v=resultados-tablero-2",
+  "/static/style.css?v=usu-form-sep-1",
   "/static/app.js",
-  "/static/app.js?v=resultados-tablero-2",
+  "/static/app.js?v=usu-form-sep-1",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/manifest.webmanifest",

@@ -85,26 +85,49 @@ def test_usuarios_tarjetas_movil_y_tabla_escritorio(entorno):
     js = entorno.c.get("/static/app.js").text
     sw = entorno.c.get("/sw.js").text
     assert 'id="sec-usuarios"' in html
+    assert 'id="sec-usuario-form"' in html
+    assert 'data-sec="usuario-form"' in html
+    assert ">Crear usuario<" in html
+    assert 'id="btn-usu-volver"' in html
+    assert "Volver a Usuarios" in html
+    assert 'id="usu-form-titulo"' in html
+    assert 'id="usu-lista-msg"' in html
+    # Formulario fuera de la lista.
+    lista = html.split('id="sec-usuarios"', 1)[1].split("</section>", 1)[0]
+    assert 'id="usu-id"' not in lista
+    assert "Crear / editar usuario" not in lista
+    form = html.split('id="sec-usuario-form"', 1)[1].split("</section>", 1)[0]
+    assert 'id="usu-id"' in form and 'id="btn-usu-guardar"' in form
     assert "usu-hero" in html
-    assert "pdf-iphone-1" in html  # cache-bust CSS/JS
+    assert "usu-form-sep-1" in html  # cache-bust CSS/JS
     assert "tarjetaUsuarioHtml" in js
     assert "pintarUsuarios" in js and "esUsuariosMovil" in js
     assert "usu-lista-movil" in js and "usu-tabla-escritorio" in js
     assert "htmlAccionesUsuario" in js
     assert "editarUsuario(" in js and "bloquearUsuario(" in js
     assert "desbloquearUsuario(" in js and "eliminarUsuario(" in js
+    assert "prepararCrearUsuario" in js and "cargarUsuarioForm" in js
+    assert 'ir("usuario-form"' in js
+    assert "_usuariosFlash" in js
+    assert 'tituloUsuarioForm("Editar usuario")' in js
     # En móvil solo se montan tarjetas (sin tabla en el DOM).
     assert 'data-vista="movil"' in js
     assert 'data-vista="escritorio"' in js
     # Sin IDs duplicados de formulario; acciones reutilizan handlers globales.
     assert js.count('id="usu-id"') == 0
+    assert html.count('id="usu-id"') == 1
     assert "usu-lista-movil" in css and "usu-card" in css
+    assert "usu-form-campos" in css and "usu-form-acciones" in css
     compact = css.replace(" ", "").replace("\r", "")
     # Mobile-first: tarjetas visibles por defecto; tabla solo ≥901px.
     assert ".usu-lista-movil{display:flex" in compact
     assert ".usu-tabla-escritorio{display:none!important}" in compact
     assert "@media(min-width:901px)" in compact
-    assert "banca-admin-shell-v14-premios-pendientes" in sw
+    # iPhone: una columna y Guardar primero / sticky.
+    assert "flex-direction:column" in compact and "usu-form-campos" in css
+    assert "order:-1" in css
+    assert "position:sticky" in css and "usu-form-acciones" in css
+    assert "banca-admin-shell-v20-usu-form-sep" in sw
 
 
 def test_movil_volver_cierra_y_bloquea_fondo(entorno):

@@ -232,6 +232,21 @@ body.con-sesion .login-overlay{display:none !important}
 .usu-hero-txt h2{margin:0 0 4px;font-size:20px;color:#fff;letter-spacing:.02em}
 .usu-hero-txt .nota{margin:0;color:#d7e6f7;font-size:13px;line-height:1.4}
 .usu-filtro{margin-bottom:12px}
+.usu-volver{margin:0 0 12px;align-self:flex-start}
+#sec-usuario-form .usu-form-campos{
+  display:flex;flex-direction:column;align-items:stretch;gap:12px;max-width:520px;
+}
+#sec-usuario-form .usu-form-campos > label{width:100%;min-width:0}
+#sec-usuario-form .usu-form-campos input,
+#sec-usuario-form .usu-form-campos select{width:100%;max-width:100%;box-sizing:border-box}
+#sec-usuario-form .usu-form-acciones{
+  display:flex;flex-wrap:wrap;gap:10px;width:100%;
+  position:sticky;bottom:0;z-index:5;
+  padding:10px 0 calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg, rgba(247,249,252,0), var(--fondo) 28%);
+}
+#sec-usuario-form .usu-form-acciones .btn{flex:1 1 140px;min-height:48px}
+#sec-usuario-form .usu-form-acciones .btn.primario{flex:1.4 1 180px}
 #usu-tabla{overflow-anchor:none}
 /* Mobile-first: tarjetas por defecto. Escritorio (≥901px) muestra tabla. */
 .usu-lista-movil{display:flex;flex-direction:column;gap:12px;width:100%;max-width:100%}
@@ -580,12 +595,25 @@ body.usuarios-movil .usu-tabla-escritorio{display:none !important}
   /* Usuarios móvil: nunca forzar min-width de tabla genérica (la tabla no se monta). */
   #sec-usuarios .usu-lista-movil{display:flex !important}
   #sec-usuarios .usu-tabla-escritorio{display:none !important}
-  #sec-usuarios .usu-hero{padding:12px 14px;margin-bottom:10px}
-  #sec-usuarios .usu-hero-txt h2{font-size:18px}
-  #sec-usuarios .usu-hero-txt .nota{font-size:12.5px}
-  #sec-usuarios .form{gap:8px;padding:10px}
+  #sec-usuarios .usu-hero,
+  #sec-usuario-form .usu-hero{padding:12px 14px;margin-bottom:10px}
+  #sec-usuarios .usu-hero-txt h2,
+  #sec-usuario-form .usu-hero-txt h2{font-size:18px}
+  #sec-usuarios .usu-hero-txt .nota,
+  #sec-usuario-form .usu-hero-txt .nota{font-size:12.5px}
+  #sec-usuarios .form,
+  #sec-usuario-form .form{gap:8px;padding:10px}
   #sec-usuarios .usu-card-nombre{font-size:16.5px}
   #sec-usuarios .usu-card-acciones{grid-template-columns:1fr 1fr}
+  #sec-usuario-form .usu-form-campos{max-width:none;width:100%}
+  #sec-usuario-form .usu-form-acciones{
+    position:sticky;bottom:0;
+    margin:0 -4px;padding:12px 4px calc(12px + env(safe-area-inset-bottom));
+  }
+  #sec-usuario-form .usu-form-acciones .btn{
+    flex:1 1 100%;width:100%;min-height:48px;font-size:16px;
+  }
+  #sec-usuario-form .usu-form-acciones .btn.primario{order:-1}
   th,td{padding:10px 8px}
   .login-box{padding:22px 18px;width:min(360px,100%)}
   .caj-card .montos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
