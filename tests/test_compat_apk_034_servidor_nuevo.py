@@ -62,13 +62,13 @@ def test_034_escanea_y_paga_ticket_propio(entorno, monkeypatch):
     assert vista["puede_pagar"] is True
     assert float(cobrar) == 600.00
     assert "SE COBRARÁ" in vista["texto_pago"] or "PENDIENTE" in vista["texto_pago"].upper()
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=h).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=h).json()["efectivo_pendiente"])
     pago = _apk034_pagar(entorno, h, ticket, "apk034-pago-1")
     assert pago.status_code == 200, pago.text
     datos = pago.json()
     assert datos["estado"] == "pagado"
     assert datos.get("comprobante")  # impresión local 0.3.34 usa este campo
-    assert float(entorno.c.get("/terminal/sorteos", headers=h).json()["mi_caja"]) == caja0 - 600
+    assert float(entorno.c.get("/terminal/sorteos", headers=h).json()["efectivo_pendiente"]) == caja0 - 600
 
 
 def test_034_pago_parcial_varias_loterias(entorno, monkeypatch):

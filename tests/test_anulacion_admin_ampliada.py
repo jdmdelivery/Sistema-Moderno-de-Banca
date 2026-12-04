@@ -18,13 +18,13 @@ def test_admin_anula_ticket_perdido(entorno, fijar_hora):
     b = entorno.banca(saldo=5000, codigo="ANP1", usuario="anp1", clave="1234")
     s = entorno.sorteo_id("La Primera 12")
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "19", "monto": 40}])
-    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     entorno.liquidar(s, 1, 2, 3)  # no gana
     assert entorno.consultar(t)["estado"] == "no_ganador"
     r = _anular_panel(entorno, t, motivo="anular perdido")
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "anulado"
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja - 40
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja - 40
 
 
 def test_admin_anula_ganador_pendiente_e_invalida_premio(entorno, monkeypatch, fijar_hora):
@@ -46,7 +46,7 @@ def test_admin_anula_ganador_pendiente_e_invalida_premio(entorno, monkeypatch, f
     assert info.json()["puede_anular"] is True
     assert float(info.json()["premios_pendientes_total"]) > 0
 
-    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     r = _anular_panel(entorno, t, motivo="anular ganador pendiente")
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "anulado"
@@ -60,7 +60,7 @@ def test_admin_anula_ganador_pendiente_e_invalida_premio(entorno, monkeypatch, f
         headers=b["headers"],
     )
     assert pago.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja - 10
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja - 10
     # Auditoría conserva premios invalidados
     aud = entorno.c.get("/auditoria?entidad=ticket&accion=anulacion", headers=entorno.admin).json()
     fila = next(
@@ -119,10 +119,10 @@ def test_admin_anula_sorteo_abierto_descuenta(entorno, fijar_hora):
     b = entorno.banca(saldo=2000, codigo="ANP5", usuario="anp5", clave="1234")
     s = entorno.sorteo_id("La Primera 12")
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "11", "monto": 55}])
-    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     r = _anular_panel(entorno, t, motivo="abierto ok")
     assert r.status_code == 200
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja - 55
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja - 55
     db = dbmod.nueva_sesion()
     assert db.get(Ticket, t["id"]).estado == "anulado"
     assert db.query(MovimientoCajera).filter(

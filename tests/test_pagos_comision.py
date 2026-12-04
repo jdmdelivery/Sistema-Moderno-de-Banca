@@ -89,7 +89,7 @@ def test_acumula_anula_paga_parcial_total_y_nueva_venta(entorno, monkeypatch, fi
     assert com["comision_periodo"] == "150.00"
     assert com["descuenta_mi_caja"] is False
 
-    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]
+    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]
     general_antes = entorno.saldo(b["sucursal"]["id"])
 
     # Pago parcial 50.
@@ -122,7 +122,7 @@ def test_acumula_anula_paga_parcial_total_y_nueva_venta(entorno, monkeypatch, fi
     assert total.status_code == 201, total.text
     assert total.json()["saldo_pendiente"] == "0.00"
 
-    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"] == caja_antes
+    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"] == caja_antes
     assert entorno.saldo(b["sucursal"]["id"]) == general_antes
 
     det2 = _detalle(entorno, jose)

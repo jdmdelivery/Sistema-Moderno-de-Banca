@@ -290,7 +290,8 @@ def test_la_sunmi_0310_sigue_recibiendo_sus_campos(entorno, monkeypatch):
     assert consulta["veredicto"].startswith("TICKET GANADOR")
     assert len(consulta["jugadas"]) == 2
     caja = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
-    assert caja["mi_caja"] == "15.00"
+    assert caja["efectivo_pendiente"] == "15.00"
+    assert caja["mi_caja"] == "0.00"
     assert caja["recaudacion_ciclo"] == "15.00"
     pago = entorno.c.post("/terminal/tickets/pagar", json={
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-sunmi",
@@ -299,7 +300,8 @@ def test_la_sunmi_0310_sigue_recibiendo_sus_campos(entorno, monkeypatch):
     assert "comprobante" in pago.json()
     assert "PREMIO PAGADO" in pago.json()["comprobante"]
     despues = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
-    assert despues["mi_caja"] == "-585.00"
+    assert despues["efectivo_pendiente"] == "-585.00"
+    assert despues["mi_caja"] == "0.00"
     assert despues["recaudacion_ciclo"] == "-585.00"
 
 

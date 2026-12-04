@@ -2918,11 +2918,17 @@ function rvrPaginasVisor(planas) {
   ) {
     cierre.unshift(cuerpo.pop());
   }
+  // Una sola banca (Castillo / LQNF): 9 cajeras + comisión + pie caben en
+  // la misma hoja al 100%. El tope fijo de 12 partía el pie a la página 2.
+  const nBancas = cuerpo.filter((f) => f.tipo === "banca").length;
+  if (nBancas <= 1) {
+    return [cuerpo.concat(cierre)];
+  }
   const por = Math.max(1, RVR.porPagina);
   const pags = [];
   for (let i = 0; i < cuerpo.length; i += por) pags.push(cuerpo.slice(i, i + por));
   if (!pags.length) pags.push([]);
-  // Siempre pega el pie a la última página de contenido (no lo aísla).
+  // Varias bancas: pie pegado a la última página de contenido (no lo aísla).
   pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);
   return pags;
 }

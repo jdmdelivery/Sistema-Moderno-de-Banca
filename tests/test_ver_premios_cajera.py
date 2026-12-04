@@ -83,11 +83,11 @@ def test_1_cajera_a_consulta_su_ticket(entorno, monkeypatch):
 def test_2_cajera_a_paga_su_ticket(entorno, monkeypatch):
     _, ha, _ = _dos_cajeras(entorno, monkeypatch)
     ticket, _ = _ganar_qn(entorno, ha)
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=ha).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=ha).json()["efectivo_pendiente"])
     r = _pagar(entorno, ha, ticket, "vp-pago-propio")
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "pagado"
-    assert float(entorno.c.get("/terminal/sorteos", headers=ha).json()["mi_caja"]) == caja0 - 600
+    assert float(entorno.c.get("/terminal/sorteos", headers=ha).json()["efectivo_pendiente"]) == caja0 - 600
 
 
 def test_3_cajera_a_consulta_ticket_de_b(entorno, monkeypatch):
@@ -225,12 +225,14 @@ def test_11_descuento_caja(entorno, monkeypatch):
     _, ha, _ = _dos_cajeras(entorno, monkeypatch)
     ticket, _ = _ganar_qn(entorno, ha)
     ind0 = entorno.c.get("/terminal/sorteos", headers=ha).json()
-    caja0 = float(ind0["mi_caja"])
+    caja0 = float(ind0["efectivo_pendiente"])
     pend0 = float(ind0["premios_por_pagar"])
     assert pend0 == 600.00
+    assert ind0["mi_caja"] == "0.00"
     assert _pagar(entorno, ha, ticket, "vp-caja").status_code == 200
     ind1 = entorno.c.get("/terminal/sorteos", headers=ha).json()
-    assert float(ind1["mi_caja"]) == caja0 - 600
+    assert float(ind1["efectivo_pendiente"]) == caja0 - 600
+    assert ind1["mi_caja"] == "0.00"
     assert float(ind1["premios_por_pagar"]) == 0.00
 
 

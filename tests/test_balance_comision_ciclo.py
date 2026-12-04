@@ -19,7 +19,7 @@ def _detalle(entorno, usuario_id, desde="2026-11-14", hasta="2026-11-14"):
 
 
 def _entregar_todo(entorno, headers, op="ent-bal"):
-    mi = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+    mi = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
     if mi <= 0:
         return
     r = entorno.c.post("/terminal/entregas", json={"monto": mi, "operacion_id": op}, headers=headers)
@@ -63,7 +63,7 @@ def test_autorizar_aplicar_desde_ciclo_corrige_balance(entorno, monkeypatch, fij
     entorno.c.post("/comisiones", json={"usuario_id": uid, "porcentaje": 15}, headers=entorno.admin)
     assert _detalle(entorno, uid)["comision"]["comision_pendiente"] == "0.00"
 
-    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]
+    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]
     general_antes = entorno.saldo(b["sucursal"]["id"])
     auth = entorno.c.post(
         "/comisiones",
@@ -77,7 +77,7 @@ def test_autorizar_aplicar_desde_ciclo_corrige_balance(entorno, monkeypatch, fij
     assert det["comision"]["comision_acumulada"] == "2211.75"
     assert det["comision"]["ventas_sin_porcentaje"] == "0.00"
     assert det["comision"]["nota_balance"] is None
-    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"] == caja_antes
+    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"] == caja_antes
     assert entorno.saldo(b["sucursal"]["id"]) == general_antes
 
     # Guardar dos veces con la misma autorización no duplica comisión ni filas efectivas.

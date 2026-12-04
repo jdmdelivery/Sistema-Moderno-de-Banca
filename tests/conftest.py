@@ -114,6 +114,12 @@ class Entorno:
         assert r.status_code == 200, r.text
         return {"Authorization": f"Bearer {r.json()['token']}"}
 
+    def mi_caja_real(self, headers):
+        """Saldo operativo del cajero. /terminal/sorteos.mi_caja va en 0 (solo UI APK)."""
+        r = self.c.get("/terminal/sorteos", headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()["efectivo_pendiente"]
+
     def banca(self, saldo=100000, codigo="1301", nombre="BANCA CASTILLO", usuario="vend1", clave="1234"):
         """Sucursal + operador + sesión, lista para vender (la terminal se
         resuelve sola desde la sucursal del operador al entrar)."""

@@ -18,7 +18,10 @@ def _cajera(entorno, usuario):
 def _caja(entorno, headers):
     r = entorno.c.get("/terminal/sorteos", headers=headers)
     assert r.status_code == 200, r.text
-    return r.json()
+    datos = r.json()
+    # mi_caja UI va en 0; saldo operativo sigue en efectivo_pendiente.
+    datos["mi_caja"] = datos["efectivo_pendiente"]
+    return datos
 
 
 def _asignar(entorno, cajera_id, sucursal_id, monto, operacion):

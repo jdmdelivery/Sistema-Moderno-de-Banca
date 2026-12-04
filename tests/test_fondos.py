@@ -9,7 +9,7 @@ def _cajera(entorno, usuario):
 
 
 def _mi_caja(entorno, headers):
-    return entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]
+    return entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]
 
 
 def _asignar(entorno, cajera, sucursal_id, monto, tipo, operacion, motivo="Fondo de prueba"):

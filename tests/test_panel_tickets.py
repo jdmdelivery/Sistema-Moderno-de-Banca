@@ -63,7 +63,7 @@ def test_anular_admin_descuenta_caja_y_no_borra(entorno, fijar_hora):
     b = entorno.banca(saldo=5000, codigo="TIC2", usuario="cajtic2", clave="1234")
     s = entorno.sorteo_id("La Primera 12")
     ticket = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "14", "monto": 25}])
-    caja_antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja_antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
 
     r = entorno.c.post(
         "/panel/tickets/anular",
@@ -85,7 +85,7 @@ def test_anular_admin_descuenta_caja_y_no_borra(entorno, fijar_hora):
     )
     assert dup.status_code == 409
 
-    caja_despues = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja_despues = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert caja_despues == caja_antes - 25
 
 

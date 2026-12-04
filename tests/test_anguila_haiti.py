@@ -295,7 +295,7 @@ def test_identifica_quiniela_y_pale_y_no_paga_dos_veces(entorno, fijar_hora, mon
     assert "Florida" in cuerpo["texto_pago"]
     assert "SORTEOS PENDIENTES" in cuerpo["texto_pago"]
     assert "PENDIENTE DE SORTEO" in cuerpo["texto_pago"]
-    antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     caja_real = entorno.saldo(b["sucursal"]["id"])
     pago = entorno.c.post("/terminal/tickets/pagar", json={
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-anguila",
@@ -307,7 +307,7 @@ def test_identifica_quiniela_y_pale_y_no_paga_dos_veces(entorno, fijar_hora, mon
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-anguila-copia",
     }, headers=b["headers"])
     assert otra.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == antes - 7200
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == antes - 7200
     simulado = entorno.c.post("/resultados", json={
         "sorteo_id": florida, "fecha": "2026-11-14",
         "premio1": 25, "premio2": 1, "premio3": 2, "simulado": True,
@@ -324,7 +324,7 @@ def test_identifica_quiniela_y_pale_y_no_paga_dos_veces(entorno, fijar_hora, mon
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-florida-copia",
     }, headers=b["headers"])
     assert tercero.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == antes - 7800
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == antes - 7800
 
 
 def test_el_reloj_de_cuatro_minutos_guarda_la_firma_y_usa_la_foto(entorno, fijar_hora):

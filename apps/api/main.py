@@ -1882,7 +1882,8 @@ def terminal_login(datos: TerminalLoginIn, db=Depends(get_db)):
         "rol": usuario.rol,
         "operador": usuario_dict(usuario),
         "sucursal": sucursal_dict(sucursal, con_saldo=False),
-        "mi_caja": str(servicios.mi_caja_de(usuario)),
+        # APK ≤0.4.14 pinta MI CAJA desde este campo; el saldo real vive en Postgres.
+        "mi_caja": "0.00",
         # Campo informativo; las APK actuales lo ignoran sin romper el login.
         "aviso_consulta_clave": (
             "Tras un acceso correcto, su administrador autorizado de esta banca "
@@ -1948,6 +1949,9 @@ def terminal_sorteos(db=Depends(get_db), terminal=Depends(terminal_actual),
         **_entorno_publico(),
     }
     datos.update(servicios.indicadores_caja(db, operador))
+    # Menú / Nueva Venta (APK ≤0.4.14) solo muestran mi_caja; no lo usan para operar.
+    # El saldo real sigue en Postgres y en efectivo_pendiente / panel / entregas.
+    datos["mi_caja"] = "0.00"
     return datos
 
 

@@ -76,7 +76,7 @@ def test_segundo_sorteo_se_paga_despues_sin_repetir_el_primero(entorno, monkeypa
         {"tipo": "QN", "sorteos": [a11, a12, a13], "numeros": "25", "monto": 5},
     ])
     _simular(entorno, a11, 25, 1, 2)
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert _pagar(entorno, b["headers"], ticket, "op-1").status_code == 200
     _simular(entorno, a12, 25, 3, 4)
     medio = _consultar(entorno, b["headers"], ticket)

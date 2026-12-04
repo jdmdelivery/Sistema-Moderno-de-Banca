@@ -94,7 +94,7 @@ def test_dos_loterias_y_pale_se_listan_aparte_y_se_cobran_juntos(entorno, monkey
     assert "Jugada: 77" not in consulta["texto_pago"]
     assert "Número: 77" not in consulta["texto_pago"]
     antes = float(_consultar(entorno, b["headers"], ticket) and entorno.c.get(
-        "/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+        "/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     pago = entorno.c.post("/terminal/tickets/pagar", json={
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-dos",
     }, headers=b["headers"])
@@ -111,7 +111,7 @@ def test_dos_loterias_y_pale_se_listan_aparte_y_se_cobran_juntos(entorno, monkey
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-dos-copia",
     }, headers=b["headers"])
     assert otra.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == antes - 6600
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == antes - 6600
 
 
 def test_tres_loterias_cobra_las_listas_y_deja_la_pendiente(entorno, monkeypatch):
@@ -134,7 +134,7 @@ def test_tres_loterias_cobra_las_listas_y_deja_la_pendiente(entorno, monkeypatch
     assert "Esos sorteos no se pagan todavía" in consulta["texto_pago"]
     assert "No se usan resultados de otros días" in consulta["texto_pago"]
     caja = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
-    antes = float(caja["mi_caja"])
+    antes = float(caja["efectivo_pendiente"])
     assert float(caja["premios_por_pagar"]) == 1200.00
     parcial = entorno.c.post("/terminal/tickets/pagar", json={
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-parcial",
@@ -167,7 +167,7 @@ def test_tres_loterias_cobra_las_listas_y_deja_la_pendiente(entorno, monkeypatch
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-sin-resultado",
     }, headers=b["headers"])
     assert bloqueado.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == antes - 1200
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == antes - 1200
     _simular(entorno, florida, 25, 8, 9)
     resto = _consultar(entorno, b["headers"], ticket)
     assert resto["puede_pagar"] is True
@@ -194,13 +194,13 @@ def test_tres_loterias_cobra_las_listas_y_deja_la_pendiente(entorno, monkeypatch
     assert "Estado: PAGADO" in cerrado["texto_pago"]
     assert cerrado.get("comprobante")
     # Reimprimir no vuelve a cobrar.
-    caja_final = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja_final = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert caja_final == antes - 1800
     otra = entorno.c.post("/terminal/tickets/pagar", json={
         "id": ticket["id"], "serial": ticket["serial"], "operacion_id": "pago-ya-cerrado",
     }, headers=b["headers"])
     assert otra.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja_final
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja_final
 
 
 def test_super_pale_usa_el_primer_premio_de_cada_loteria(entorno, monkeypatch):
@@ -291,5 +291,6 @@ def test_dos_cajeros_no_cobran_el_mismo_premio(entorno, monkeypatch):
     assert resultados.count("ok") == 1, resultados
     assert resultados.count(409) == 1, resultados
     caja = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
-    assert caja["mi_caja"] == "19410.00"
+    assert caja["efectivo_pendiente"] == "19410.00"
+    assert caja["mi_caja"] == "0.00"
     assert caja["diferencia"] == "0.00"

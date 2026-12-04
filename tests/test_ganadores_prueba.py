@@ -147,7 +147,7 @@ def test_qn_pl_sp_pago_unico_y_correccion(entorno, monkeypatch, fijar_hora):
     assert float(_consultar(entorno, headers, primero)["premio_total"]) == 600
     assert _consultar(entorno, headers, primero)["estado"] == "ganador"
 
-    caja_antes = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+    caja_antes = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
     pago = _pagar(entorno, headers, primero, "pago-prueba-qn25")
     assert pago.status_code == 200, pago.text
     pagado = pago.json()
@@ -161,7 +161,7 @@ def test_qn_pl_sp_pago_unico_y_correccion(entorno, monkeypatch, fijar_hora):
     repetido = _pagar(entorno, headers, primero, "pago-prueba-qn25-otra")
     assert repetido.status_code == 409
     assert "dos veces" in repetido.json()["detail"]
-    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]) == caja_antes - 600
+    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]) == caja_antes - 600
 
     entorno.operador("ana", "prueba123", sucursal_id)
     ana = entorno.login_terminal("ana", "prueba123")
@@ -230,11 +230,11 @@ def test_premio_mayor_que_mi_caja_paga_y_deja_deuda_sin_tocar_general(entorno, m
     assert cuerpo["deuda_contable"] is True
     assert float(cuerpo["mi_caja"]) == -590
     assert entorno.saldo(b["sucursal"]["id"]) == general_antes
-    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]) == -590
+    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]) == -590
     # Duplicado: no cobra otra vez.
     otra = _pagar(entorno, headers, ticket, "pago-deuda-contable-2")
     assert otra.status_code == 409
-    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]) == -590
+    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]) == -590
     assert entorno.saldo(b["sucursal"]["id"]) == general_antes
     # Sin ajuste automático.
     hist = entorno.c.get("/control-cajeros/ajustes", headers=entorno.admin)

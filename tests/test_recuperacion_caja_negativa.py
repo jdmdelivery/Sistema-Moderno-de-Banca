@@ -29,7 +29,7 @@ def _poner_mi_caja(usuario_login, monto):
 
 
 def _mi_caja(entorno, headers):
-    return float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+    return float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
 
 
 def _balance_control(entorno, usuario):

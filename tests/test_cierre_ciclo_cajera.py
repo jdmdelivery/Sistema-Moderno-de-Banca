@@ -22,7 +22,7 @@ def _detalle(entorno, usuario_id):
 
 
 def _entregar_todo(entorno, headers, op="ent-ciclo"):
-    mi = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+    mi = float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
     if mi <= 0:
         return
     r = entorno.c.post(
@@ -31,7 +31,7 @@ def _entregar_todo(entorno, headers, op="ent-ciclo"):
         headers=headers,
     )
     assert r.status_code == 201, r.text
-    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]) == 0
+    assert float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]) == 0
 
 
 def test_pago_parcial_no_cierra_y_cierre_exige_caja_cero(entorno, monkeypatch, fijar_hora):

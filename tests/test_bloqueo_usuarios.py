@@ -12,7 +12,7 @@ def test_bloquear_impide_login_terminal_y_conserva_caja(entorno, monkeypatch):
     b = _crear_cajero(entorno, "bloq1", "prueba123")
     sorteo = entorno.sorteo_id("La Primera 12")
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [sorteo], "numeros": "11", "monto": 10}])
-    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]
+    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]
     usuarios = entorno.c.get("/usuarios", headers=entorno.admin).json()
     cajero = next(u for u in usuarios if u["usuario"] == "bloq1")
     assert cajero["estado"] == "ACTIVO"

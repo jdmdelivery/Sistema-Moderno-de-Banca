@@ -228,7 +228,7 @@ def main():
         return r
 
     def caja(headers):
-        return dinero(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+        return dinero(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
 
     primera = entorno.sorteo_id("La Primera 12")
     florida = entorno.sorteo_id("Florida Día")

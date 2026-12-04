@@ -1197,6 +1197,35 @@ def test_visor_js_omite_subtotal_con_una_banca():
     assert "function rvrPaginasVisor" in js
     assert "function rvrBancaPropiaId" in js
     assert "const propia = rvrBancaPropiaId();" in js
-    # Pie pegado a la última página; cajeros con RECARGAS en $0.00 como el PDF.
+    # Una banca (Castillo): sin partir; varias: pie pegado al final.
+    assert "if (nBancas <= 1)" in js
+    assert "return [cuerpo.concat(cierre)];" in js
     assert "pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);" in js
     assert "rvrCeldasRecargas(vacioRec, \"0.00\")" in js
+
+
+def test_visor_castillo_9_cajeras_una_pagina_con_pie():
+    """Con porPagina=12, 9 cajeras llenaban el cuerpo y el pie saltaba a pág. 2."""
+    datos = _payload_una_banca("BANCA CASTILLO", n_cajeros=9)
+    # Espejo mínimo de rvrFilasPlanas + rvrPaginasVisor (regla nBancas<=1).
+    filas = [{"tipo": "grupo"}]
+    for g in datos["grupos"]:
+        for b in g["bancas"]:
+            filas.append({"tipo": "banca"})
+            for _ in b["cajeros"]:
+                filas.append({"tipo": "cajero"})
+            filas.append({"tipo": "comision_cajeras"})
+    filas += [{"tipo": "total"}, {"tipo": "total_bancas"}, {"tipo": "promedio"}]
+    cuerpo = [f for f in filas if f["tipo"] not in ("total", "total_bancas", "promedio")]
+    cierre = [f for f in filas if f["tipo"] in ("total", "total_bancas", "promedio")]
+    assert len(cuerpo) == 12  # grupo + banca + 9 cajeros + comisión (== tope viejo)
+    assert sum(1 for f in cuerpo if f["tipo"] == "banca") == 1
+    pags = [cuerpo + cierre]
+    assert len(pags) == 1
+    tipos = [f["tipo"] for f in pags[0]]
+    assert tipos.count("cajero") == 9
+    assert "comision_cajeras" in tipos
+    assert tipos[-3:] == ["total", "total_bancas", "promedio"]
+    js = (Path(__file__).resolve().parent.parent / "apps" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "Una sola banca (Castillo / LQNF)" in js
+    assert "if (nBancas <= 1)" in js

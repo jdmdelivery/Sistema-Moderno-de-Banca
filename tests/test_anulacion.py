@@ -31,14 +31,14 @@ def test_anular_antes_del_cierre_saca_el_dinero_de_la_caja(entorno, fijar_hora):
     fijar_hora(datetime(2026, 11, 14, 10, 0, 0))
     b = entorno.banca(saldo=1000)
     s = entorno.sorteo_id("La Primera 12")
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "19", "monto": 100}])
-    caja1 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja1 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert caja1 == caja0 + 100
     r = _anular_terminal(entorno, b["headers"], t)
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "anulado"
-    caja2 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja2 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert caja2 == caja0
     db = dbmod.nueva_sesion()
     tipos = {"anulacion", "anulacion_prueba"}
@@ -116,17 +116,17 @@ def test_cajera_no_anula_despues_del_cierre_admin_si(entorno, fijar_hora):
     fijar_hora(datetime(2026, 11, 14, 10, 0, 0))
     b = entorno.banca(saldo=1000)
     s = entorno.sorteo_id("La Primera 12")
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "19", "monto": 10}])
     fijar_hora(datetime(2026, 11, 14, 12, 5))
     r = _anular_terminal(entorno, b["headers"], t)
     assert r.status_code in (403, 409)
     assert entorno.consultar(t)["estado"] == "vendido"
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja0 + 10
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja0 + 10
     admin = _anular_panel(entorno, t, motivo="Admin con sorteo cerrado")
     assert admin.status_code == 200, admin.text
     assert admin.json()["estado"] == "anulado"
-    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]) == caja0
+    assert float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]) == caja0
 
 
 def test_admin_anula_con_un_sorteo_cerrado_en_super_pale(entorno, fijar_hora):
@@ -208,7 +208,7 @@ def test_anulaciones_simultaneas_no_duplican_movimientos(entorno, fijar_hora):
     b = entorno.banca(saldo=5000)
     s = entorno.sorteo_id("La Primera 12")
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "19", "monto": 100}])
-    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja0 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
 
     def intento():
         return _anular_panel(entorno, t, motivo="carrera")
@@ -227,7 +227,7 @@ def test_anulaciones_simultaneas_no_duplican_movimientos(entorno, fijar_hora):
     ).count()
     db.close()
     assert movs == 1
-    caja1 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    caja1 = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert caja1 == caja0 - 100
     # Segunda anulación secuencial tampoco duplica.
     otra = _anular_panel(entorno, t, motivo="otra")
@@ -245,9 +245,9 @@ def test_ventas_dia_y_mi_caja_restan_anulacion(entorno, fijar_hora):
     b = entorno.banca(saldo=2000, codigo="1401", usuario="caja1", clave="1234")
     s = entorno.sorteo_id("La Primera 12")
     t = entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [s], "numeros": "19", "monto": 80}])
-    mi_antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    mi_antes = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert _anular_terminal(entorno, b["headers"], t).status_code == 200
-    mi_despues = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"])
+    mi_despues = float(entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"])
     assert mi_despues == mi_antes - 80
     assert entorno.consultar(t)["estado"] == "anulado"
     assert entorno.saldo(b["sucursal"]["id"]) == 2000.00

@@ -110,7 +110,7 @@ def test_porcentajes_distintos_cambio_anulados_y_entrega(entorno, fijar_hora):
         "operacion_id": "liq-jose-2",
     }, headers=entorno.admin)
     assert repetida.json()["id"] == liquidar.json()["id"]
-    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"]
+    caja_antes = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"]
     general_antes = entorno.saldo(b["sucursal"]["id"])
     pagada = entorno.c.post(f"/comisiones/liquidaciones/{liquidar.json()['id']}/pagar", headers=entorno.admin)
     assert pagada.status_code == 200, pagada.text
@@ -119,7 +119,7 @@ def test_porcentajes_distintos_cambio_anulados_y_entrega(entorno, fijar_hora):
     assert entorno.c.post(
         f"/comisiones/liquidaciones/{liquidar.json()['id']}/pagar", headers=entorno.admin,
     ).status_code == 409
-    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"] == caja_antes
+    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"] == caja_antes
     assert entorno.saldo(b["sucursal"]["id"]) == general_antes
     _poner(entorno, jose, 20)
     assert entorno.c.get("/comisiones/liquidaciones", headers=entorno.admin).json()[0]["importe"] == "17.50"
@@ -190,5 +190,5 @@ def test_premio_imprime_comprobante_solo_si_el_servidor_confirma(entorno, monkey
     assert copia.status_code == 200, copia.text
     assert copia.json()["estado"] == "pagado"
     assert "COPIA" not in copia.json()["comprobante"]
-    assert entorno.c.get("/terminal/sorteos", headers=headers_tel).json()["mi_caja"] == "410.00"
+    assert entorno.c.get("/terminal/sorteos", headers=headers_tel).json()["efectivo_pendiente"] == "410.00"
     assert entorno.saldo(b["sucursal"]["id"]) == 5764

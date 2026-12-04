@@ -28,7 +28,7 @@ def _poner_mi_caja_prueba(usuario_login, monto):
 
 
 def _mi_caja_terminal(entorno, headers):
-    return entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"]
+    return entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"]
 
 
 def test_control_lista_positivo_negativo_y_cero(entorno, monkeypatch):
@@ -187,6 +187,7 @@ def test_ajuste_no_rompe_mi_caja_ni_banco_general(entorno, monkeypatch):
     ind = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
     assert "ajustes_ciclo" in ind
     assert float(ind["ajustes_ciclo"]) == 50
+    assert float(ind["efectivo_pendiente"]) == 0
     assert float(ind["mi_caja"]) == 0
     db = dbmod.nueva_sesion()
     try:

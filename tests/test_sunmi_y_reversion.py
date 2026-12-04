@@ -37,7 +37,7 @@ def _simular(entorno, sorteo_id, p1, p2, p3):
 
 
 def _caja(entorno, headers):
-    return float(entorno.c.get("/terminal/sorteos", headers=headers).json()["mi_caja"])
+    return float(entorno.c.get("/terminal/sorteos", headers=headers).json()["efectivo_pendiente"])
 
 
 def test_la_pantalla_muestra_total_pagado_y_cobra_solo_el_pendiente(entorno, monkeypatch):

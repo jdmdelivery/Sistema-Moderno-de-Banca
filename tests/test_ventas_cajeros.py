@@ -203,7 +203,7 @@ def test_detalle_muestra_comision_ganada_por_periodo(entorno, monkeypatch, fijar
     entorno.vender_ok(a["headers"], [{"tipo": "QN", "sorteos": [tarde], "numeros": "04", "monto": 500}])
     entorno.vender_ok(otra["headers"], [{"tipo": "QN", "sorteos": [tarde], "numeros": "05", "monto": 800}])
 
-    caja_antes = entorno.c.get("/terminal/sorteos", headers=a["headers"]).json()["mi_caja"]
+    caja_antes = entorno.c.get("/terminal/sorteos", headers=a["headers"]).json()["efectivo_pendiente"]
     general_antes = entorno.saldo(a["sucursal"]["id"])
     det = entorno.c.get(
         f"/reportes/ventas-cajeros/{u1['id']}?desde=2026-11-14&hasta=2026-11-14",
@@ -223,7 +223,7 @@ def test_detalle_muestra_comision_ganada_por_periodo(entorno, monkeypatch, fijar
     assert com["descuenta_mi_caja"] is False
     assert com["informativa"] is True
     assert isinstance(com.get("historial_pagos"), list)
-    assert entorno.c.get("/terminal/sorteos", headers=a["headers"]).json()["mi_caja"] == caja_antes
+    assert entorno.c.get("/terminal/sorteos", headers=a["headers"]).json()["efectivo_pendiente"] == caja_antes
     assert entorno.saldo(a["sucursal"]["id"]) == general_antes
 
     ajena = entorno.c.get(

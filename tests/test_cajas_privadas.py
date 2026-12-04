@@ -46,8 +46,10 @@ def test_cajero_no_ve_ventas_ni_caja_de_otra_cajera(entorno):
     ajeno = entorno.vender_ok(ana, [{"tipo": "QN", "sorteos": [sorteo], "numeros": "11", "monto": 10}])
     propio = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
     ajena = entorno.c.get("/terminal/sorteos", headers=ana).json()
-    assert propio["mi_caja"] == "0.00"
-    assert ajena["mi_caja"] == "10.00"
+    assert propio["mi_caja"] == "0.00"  # UI terminal enmascarada
+    assert ajena["mi_caja"] == "0.00"
+    assert propio["efectivo_pendiente"] == "0.00"
+    assert ajena["efectivo_pendiente"] == "10.00"
     assert "saldo" not in propio and "saldo" not in ajena
     resumen = entorno.c.get(
         "/terminal/reportes/resumen?desde=2026-11-14&hasta=2026-11-14&vista=final",
@@ -76,8 +78,8 @@ def test_cajero_no_ve_ventas_ni_caja_de_otra_cajera(entorno):
         headers=b["headers"],
     )
     assert anulacion.status_code == 403
-    assert entorno.c.get("/terminal/sorteos", headers=ana).json()["mi_caja"] == "10.00"
-    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"] == "0.00"
+    assert entorno.c.get("/terminal/sorteos", headers=ana).json()["efectivo_pendiente"] == "10.00"
+    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"] == "0.00"
     assert entorno.saldo(b["sucursal"]["id"]) == antes + 10
 
 
@@ -97,13 +99,13 @@ def test_dos_telefonos_muestran_la_misma_caja_sin_duplicarla(entorno):
     h1 = {"Authorization": f"Bearer {uno.json()['token']}"}
     h2 = {"Authorization": f"Bearer {dos.json()['token']}"}
     entorno.vender_ok(h1, [{"tipo": "QN", "sorteos": [sorteo], "numeros": "25", "monto": 10}])
-    assert entorno.c.get("/terminal/sorteos", headers=h1).json()["mi_caja"] == "10.00"
-    assert entorno.c.get("/terminal/sorteos", headers=h2).json()["mi_caja"] == "10.00"
+    assert entorno.c.get("/terminal/sorteos", headers=h1).json()["efectivo_pendiente"] == "10.00"
+    assert entorno.c.get("/terminal/sorteos", headers=h2).json()["efectivo_pendiente"] == "10.00"
     otra = entrar("TEL-JOSE-2")
     assert otra.json()["terminal"]["id"] == dos.json()["terminal"]["id"]
     assert entorno.c.get("/terminal/sorteos", headers={
         "Authorization": f"Bearer {otra.json()['token']}",
-    }).json()["mi_caja"] == "10.00"
+    }).json()["efectivo_pendiente"] == "10.00"
 
 
 def test_el_consolidado_no_se_suma_a_la_caja_general(entorno):
@@ -123,8 +125,8 @@ def test_el_consolidado_no_se_suma_a_la_caja_general(entorno):
     assert cuadre.status_code == 201, cuadre.text
     assert float(cuadre.json()["ventas_total"]) == 15
     assert entorno.saldo(b["sucursal"]["id"]) == 40
-    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["mi_caja"] == "40.00"
-    assert entorno.c.get("/terminal/sorteos", headers=ana).json()["mi_caja"] == "15.00"
+    assert entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()["efectivo_pendiente"] == "40.00"
+    assert entorno.c.get("/terminal/sorteos", headers=ana).json()["efectivo_pendiente"] == "15.00"
 
 
 def test_premios_por_pagar_no_se_heredan_entre_cajeros(entorno, monkeypatch):
@@ -145,8 +147,10 @@ def test_premios_por_pagar_no_se_heredan_entre_cajeros(entorno, monkeypatch):
 
     propios = entorno.c.get("/terminal/sorteos", headers=b["headers"]).json()
     ajenos = entorno.c.get("/terminal/sorteos", headers=hb).json()
-    assert float(propios["mi_caja"]) == 10.00
+    assert float(propios["mi_caja"]) == 0.00
     assert float(ajenos["mi_caja"]) == 0.00
+    assert float(propios["efectivo_pendiente"]) == 10.00
+    assert float(ajenos["efectivo_pendiente"]) == 0.00
     assert float(propios["mi_venta"]) == 10.00
     assert float(ajenos["mi_venta"]) == 0.00
     assert float(propios["premios_por_pagar"]) > 0
@@ -175,9 +179,10 @@ def test_ventas_y_reportes_no_mezclan_cajeros_ni_sucursales(entorno, monkeypatch
     ind_a = entorno.c.get("/terminal/sorteos", headers=peg["headers"]).json()
     ind_b = entorno.c.get("/terminal/sorteos", headers=hb).json()
     ind_c = entorno.c.get("/terminal/sorteos", headers=cast["headers"]).json()
-    assert float(ind_a["mi_venta"]) == 20.00 and float(ind_a["mi_caja"]) == 20.00
-    assert float(ind_b["mi_venta"]) == 0.00 and float(ind_b["mi_caja"]) == 0.00
-    assert float(ind_c["mi_venta"]) == 30.00 and float(ind_c["mi_caja"]) == 30.00
+    assert float(ind_a["mi_venta"]) == 20.00 and float(ind_a["efectivo_pendiente"]) == 20.00
+    assert float(ind_b["mi_venta"]) == 0.00 and float(ind_b["efectivo_pendiente"]) == 0.00
+    assert float(ind_c["mi_venta"]) == 30.00 and float(ind_c["efectivo_pendiente"]) == 30.00
+    assert float(ind_a["mi_caja"]) == 0.00 and float(ind_c["mi_caja"]) == 0.00
 
     # Spoof alcance=sucursal: operador sin privilegio → 403 (no eleva alcance).
     dia_b = entorno.c.get(
@@ -257,8 +262,9 @@ def test_premio_pagado_cuenta_al_pagador_no_al_vendedor_ajeno(entorno, monkeypat
     assert float(ind_a["premios_por_pagar"]) == 0.00
     assert float(ind_b["premios_por_pagar"]) == 0.00
     assert float(ind_a["mi_venta"]) == 10.00
-    assert float(ind_a["mi_caja"]) == 5000.00 + 10.00 - premio
-    assert float(ind_b["mi_caja"]) == 5000.00
+    assert float(ind_a["efectivo_pendiente"]) == 5000.00 + 10.00 - premio
+    assert float(ind_b["efectivo_pendiente"]) == 5000.00
+    assert float(ind_a["mi_caja"]) == 0.00 and float(ind_b["mi_caja"]) == 0.00
 
     q = "desde=2026-11-14&hasta=2026-11-14"
     dia_a = entorno.c.get(f"/terminal/reportes/dia?{q}", headers=ha).json()
