@@ -237,7 +237,7 @@ class Ticket(Base):
     __tablename__ = "tickets"
     id = Column(Integer, primary_key=True, autoincrement=False)  # consecutivo global
     serial = Column(String(20), nullable=False, unique=True, index=True)
-    sucursal_vendedora_id = Column(Integer, ForeignKey("sucursales.id"), nullable=False)
+    sucursal_vendedora_id = Column(Integer, ForeignKey("sucursales.id"), nullable=False, index=True)
     terminal_id = Column(Integer, ForeignKey("terminales.id"))
     usuario_id = Column(Integer, ForeignKey("usuarios.id"))
     vendido_en = Column(DateTime, nullable=False, default=ahora_local, index=True)

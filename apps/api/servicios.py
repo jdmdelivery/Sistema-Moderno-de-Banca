@@ -9,6 +9,7 @@ from datetime import datetime, time, timedelta
 
 from sqlalchemy import and_, extract, func, or_, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from . import motor
 from .comun import (
@@ -7386,10 +7387,11 @@ def filtros_ventas_resumido(db, admin):
     }
 
 
-def _jugada_premio_completo_valido(db, ticket, jugada):
+def _jugada_premio_completo_valido(db, ticket, jugada, resultados=None):
     """Premio ganador válido para Ventas Resumido: importe completo, una sola vez.
 
     Entra pagado, parcial o pendiente. El pendiente exige resultado que lo respalde.
+    Si ``resultados`` es un dict {(sorteo_id, fecha): Resultado}, no consulta la BD.
     """
     if ticket.estado == "anulado":
         return False
@@ -7403,7 +7405,10 @@ def _jugada_premio_completo_valido(db, ticket, jugada):
     for sorteo_id in sorteos:
         if not sorteo_id:
             continue
-        fila = db.query(Resultado).filter_by(sorteo_id=sorteo_id, fecha=jugada.fecha).first()
+        if resultados is not None:
+            fila = resultados.get((sorteo_id, jugada.fecha))
+        else:
+            fila = db.query(Resultado).filter_by(sorteo_id=sorteo_id, fecha=jugada.fecha).first()
         if fila is None or fila.estado == "error_fuente":
             return False
         if fila.fuente == "simulado":
@@ -7416,66 +7421,82 @@ def _jugada_premio_completo_valido(db, ticket, jugada):
     return True
 
 
-def _premios_ganadores_resumido(db, desde, hasta, prueba, sucursal_id=None, usuario_id=None):
-    """Suma el premio completo de cada jugada ganadora válida de tickets del rango.
-
-    Fecha = venta del ticket (no la de pago). Cada jugada cuenta una sola vez,
-    esté pagada, parcial o pendiente. No escribe datos.
-    """
-    q = (
-        db.query(Ticket)
-        .filter(
-            Ticket.fecha >= desde,
-            Ticket.fecha <= hasta,
-            Ticket.es_prueba.is_(prueba),
-            Ticket.estado != "anulado",
-        )
-        .order_by(Ticket.id)
-    )
-    if sucursal_id is not None:
-        q = q.filter(Ticket.sucursal_vendedora_id == sucursal_id)
-    if usuario_id is not None:
-        q = q.filter(Ticket.usuario_id == usuario_id)
-    total = D(0)
-    for ticket in q.all():
-        hubo = False
+def _cargar_resultados_resumido(db, tickets):
+    """Una sola consulta de Resultado para las jugadas pendientes del lote."""
+    pares = set()
+    for ticket in tickets:
         for jugada in ticket.jugadas:
-            if not _jugada_premio_completo_valido(db, ticket, jugada):
+            if jugada.pagada:
                 continue
-            total += D(jugada.premio)
-            hubo = True
-        if hubo:
-            continue
-        # Histórico: ticket pagado con premio en cabecera y sin jugadas evaluadas.
-        if ticket.estado == "pagado" and D(ticket.premio_total or 0) > 0:
-            total += D(ticket.premio_total)
-    return D(total)
+            if not jugada.evaluada or jugada.premio is None or D(jugada.premio) <= 0:
+                continue
+            if jugada.sorteo_id:
+                pares.add((jugada.sorteo_id, jugada.fecha))
+            if jugada.sorteo2_id:
+                pares.add((jugada.sorteo2_id, jugada.fecha))
+    if not pares:
+        return {}
+    fechas = {fecha for _, fecha in pares}
+    sorteos = {sorteo_id for sorteo_id, _ in pares}
+    salida = {}
+    for fila in (
+        db.query(Resultado)
+        .filter(Resultado.fecha.in_(list(fechas)), Resultado.sorteo_id.in_(list(sorteos)))
+        .all()
+    ):
+        clave = (fila.sorteo_id, fila.fecha)
+        if clave in pares:
+            salida[clave] = fila
+    return salida
 
 
-def _desglose_cajeros_resumido(db, sucursal, desde, hasta, prueba):
-    """Cajeros bajo una banca. Su comisión suma a la fila de la banca.
-
-    Venta y comisión: tickets no anulados del rango, con el % del perfil
-    vigente al momento de cada venta. Premios: importe completo de cada
-    premio ganador válido de los tickets que vendió (pagado, parcial o
-    pendiente), una sola vez. Resultado = Neto − Premios.
-    """
-    ventas = {}
-    premios = {}
-    tickets = (
-        db.query(Ticket)
-        .filter(
-            Ticket.sucursal_vendedora_id == sucursal.id,
-            Ticket.fecha >= desde,
-            Ticket.fecha <= hasta,
-            Ticket.es_prueba.is_(prueba),
-            Ticket.estado != "anulado",
-        )
+def _porcentajes_resumido_cache(db, usuario_ids):
+    """usuario_id -> comisiones ordenadas (vigente_desde DESC, id DESC)."""
+    cache = {uid: [] for uid in usuario_ids}
+    if not usuario_ids:
+        return cache
+    filas = (
+        db.query(ComisionCajera)
+        .filter(ComisionCajera.usuario_id.in_(list(usuario_ids)))
+        .order_by(ComisionCajera.vigente_desde.desc(), ComisionCajera.id.desc())
         .all()
     )
+    for fila in filas:
+        cache.setdefault(fila.usuario_id, []).append(fila)
+    return cache
+
+
+def _porcentaje_desde_cache(cache, usuario_id, momento):
+    for fila in cache.get(usuario_id, []):
+        if fila.vigente_desde <= momento:
+            return D(fila.porcentaje)
+    return D(0)
+
+
+def _premio_ticket_resumido(db, ticket, resultados):
+    """Premio completo de un ticket (jugadas válidas o cabecera histórica)."""
+    premio_ticket = D(0)
+    hubo = False
+    for jugada in ticket.jugadas:
+        if not _jugada_premio_completo_valido(db, ticket, jugada, resultados=resultados):
+            continue
+        premio_ticket += D(jugada.premio)
+        hubo = True
+    if not hubo and ticket.estado == "pagado" and D(ticket.premio_total or 0) > 0:
+        premio_ticket = D(ticket.premio_total)
+    return D(premio_ticket)
+
+
+def _desglose_desde_tickets(tickets, usuarios, pct_cache, resultados, db):
+    """Arma cajeros + comisión + premios totales a partir de un lote ya cargado."""
+    ventas = {}
+    premios = {}
+    venta_total = D(0)
+    premios_total = D(0)
     for ticket in tickets:
+        venta_total += D(ticket.total)
         uid = ticket.usuario_id
-        usuario = db.get(Usuario, uid) if uid else None
+        usuario = usuarios.get(uid) if uid else None
         item = ventas.setdefault(uid, {
             "nombre": usuario.nombre if usuario else None,
             "venta": D(0),
@@ -7483,25 +7504,19 @@ def _desglose_cajeros_resumido(db, sucursal, desde, hasta, prueba):
         })
         item["venta"] += D(ticket.total)
         momento = ticket.vendido_en or datetime.combine(ticket.fecha, datetime.min.time())
-        pct = _porcentaje_vigente(db, uid, momento) if uid else D(0)
+        pct = _porcentaje_desde_cache(pct_cache, uid, momento) if uid else D(0)
         clave = str(pct)
         item["grupos"][clave] = item["grupos"].get(clave, D(0)) + D(ticket.total)
 
-        premio_ticket = D(0)
-        hubo = False
-        for jugada in ticket.jugadas:
-            if not _jugada_premio_completo_valido(db, ticket, jugada):
-                continue
-            premio_ticket += D(jugada.premio)
-            hubo = True
-        if not hubo and ticket.estado == "pagado" and D(ticket.premio_total or 0) > 0:
-            premio_ticket = D(ticket.premio_total)
-        if premio_ticket > 0 and uid:
-            fila_p = premios.setdefault(uid, {
-                "nombre": usuario.nombre if usuario else None,
-                "monto": D(0),
-            })
-            fila_p["monto"] += premio_ticket
+        premio_ticket = _premio_ticket_resumido(db, ticket, resultados)
+        if premio_ticket > 0:
+            premios_total += premio_ticket
+            if uid:
+                fila_p = premios.setdefault(uid, {
+                    "nombre": usuario.nombre if usuario else None,
+                    "monto": D(0),
+                })
+                fila_p["monto"] += premio_ticket
 
     salida = []
     total_comision = D(0)
@@ -7533,7 +7548,71 @@ def _desglose_cajeros_resumido(db, sucursal, desde, hasta, prueba):
             "resultado": str(D(neto - premio)),
         })
     salida.sort(key=lambda fila: ((fila["nombre"] or "").lower(), fila["usuario_id"] or 0))
-    return salida, D(total_comision)
+    return salida, D(total_comision), D(venta_total), D(premios_total)
+
+
+def _premios_ganadores_resumido(db, desde, hasta, prueba, sucursal_id=None, usuario_id=None):
+    """Suma el premio completo de cada jugada ganadora válida de tickets del rango.
+
+    Fecha = venta del ticket (no la de pago). Cada jugada cuenta una sola vez,
+    esté pagada, parcial o pendiente. No escribe datos.
+    """
+    q = (
+        db.query(Ticket)
+        .options(selectinload(Ticket.jugadas))
+        .filter(
+            Ticket.fecha >= desde,
+            Ticket.fecha <= hasta,
+            Ticket.es_prueba.is_(prueba),
+            Ticket.estado != "anulado",
+        )
+        .order_by(Ticket.id)
+    )
+    if sucursal_id is not None:
+        q = q.filter(Ticket.sucursal_vendedora_id == sucursal_id)
+    if usuario_id is not None:
+        q = q.filter(Ticket.usuario_id == usuario_id)
+    tickets = q.all()
+    resultados = _cargar_resultados_resumido(db, tickets)
+    total = D(0)
+    for ticket in tickets:
+        total += _premio_ticket_resumido(db, ticket, resultados)
+    return D(total)
+
+
+def _desglose_cajeros_resumido(db, sucursal, desde, hasta, prueba):
+    """Cajeros bajo una banca. Su comisión suma a la fila de la banca.
+
+    Venta y comisión: tickets no anulados del rango, con el % del perfil
+    vigente al momento de cada venta. Premios: importe completo de cada
+    premio ganador válido de los tickets que vendió (pagado, parcial o
+    pendiente), una sola vez. Resultado = Neto − Premios.
+    """
+    tickets = (
+        db.query(Ticket)
+        .options(selectinload(Ticket.jugadas))
+        .filter(
+            Ticket.sucursal_vendedora_id == sucursal.id,
+            Ticket.fecha >= desde,
+            Ticket.fecha <= hasta,
+            Ticket.es_prueba.is_(prueba),
+            Ticket.estado != "anulado",
+        )
+        .order_by(Ticket.id)
+        .all()
+    )
+    resultados = _cargar_resultados_resumido(db, tickets)
+    uids = {t.usuario_id for t in tickets if t.usuario_id}
+    usuarios = {}
+    if uids:
+        usuarios = {
+            u.id: u for u in db.query(Usuario).filter(Usuario.id.in_(list(uids))).all()
+        }
+    pct_cache = _porcentajes_resumido_cache(db, uids)
+    cajeros, total_comision, _, _ = _desglose_desde_tickets(
+        tickets, usuarios, pct_cache, resultados, db,
+    )
+    return cajeros, total_comision
 
 
 def _fila_banca_resumido(db, sucursal, desde, hasta, prueba):
@@ -7545,17 +7624,36 @@ def _fila_banca_resumido(db, sucursal, desde, hasta, prueba):
     Resultado lotería = Neto − Premios
     Recargas: no hay producto; columnas en 0 / omitidas en UI si incluye_recargas=false
     Resultado total = resultado lotería + neto de recargas
+
+    Una sola carga de tickets (+ jugadas), resultados y comisiones: evita el
+    triple recorrido y las consultas N+1 a Resultado / ComisionCajera / Usuario.
     """
-    bloque = _bloque_periodo(db, desde, hasta, prueba, sucursal_id=sucursal.id)
-    venta = D(bloque["ventas"])
+    tickets = (
+        db.query(Ticket)
+        .options(selectinload(Ticket.jugadas))
+        .filter(
+            Ticket.sucursal_vendedora_id == sucursal.id,
+            Ticket.fecha >= desde,
+            Ticket.fecha <= hasta,
+            Ticket.es_prueba.is_(prueba),
+            Ticket.estado != "anulado",
+        )
+        .order_by(Ticket.id)
+        .all()
+    )
+    resultados = _cargar_resultados_resumido(db, tickets)
+    uids = {t.usuario_id for t in tickets if t.usuario_id}
+    usuarios = {}
+    if uids:
+        usuarios = {
+            u.id: u for u in db.query(Usuario).filter(Usuario.id.in_(list(uids))).all()
+        }
+    pct_cache = _porcentajes_resumido_cache(db, uids)
+    cajeros, total_comision_cajeras, venta, premios = _desglose_desde_tickets(
+        tickets, usuarios, pct_cache, resultados, db,
+    )
     pct = D(sucursal.comision_porcentaje)
-    premios = _premios_ganadores_resumido(
-        db, desde, hasta, prueba, sucursal_id=sucursal.id,
-    )
     gid, gnom = _grupo_de_sucursal(sucursal)
-    cajeros, total_comision_cajeras = _desglose_cajeros_resumido(
-        db, sucursal, desde, hasta, prueba,
-    )
     comision = D(total_comision_cajeras)
     neto = D(venta - comision)
     resultado_lot = D(neto - premios)
@@ -7571,7 +7669,7 @@ def _fila_banca_resumido(db, sucursal, desde, hasta, prueba):
         "grupo_nombre": gnom,
         "ruta_id": _ruta_de_sucursal(sucursal),
         "comision_porcentaje": str(pct),
-        "tickets": int(bloque["tickets"]),
+        "tickets": len(tickets),
         "cajeros": cajeros,
         "total_comision_cajeras": str(total_comision_cajeras),
         "loteria": {

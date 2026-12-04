@@ -118,6 +118,15 @@ def _columnas_faltantes():
             for columna, tipo in faltan.items():
                 if columna not in cols:
                     conn.execute(text(f"ALTER TABLE tickets {_agregar_columna(eng)} {columna} {tipo}"))
+            # Ventas Resumido filtra por banca + fecha; sin índice el planner barre tickets.
+            idxs = {ix["name"] for ix in insp.get_indexes("tickets")}
+            if "ix_tickets_sucursal_vendedora_id" not in idxs:
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_tickets_sucursal_vendedora_id "
+                        "ON tickets (sucursal_vendedora_id)"
+                    )
+                )
     if "resultados" in insp.get_table_names():
         cols = {c["name"] for c in insp.get_columns("resultados")}
         faltan = {
