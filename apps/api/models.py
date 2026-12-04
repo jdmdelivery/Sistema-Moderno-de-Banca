@@ -281,7 +281,7 @@ class Jugada(Base):
     factores_json = Column(Text, nullable=False, default="{}")  # foto de la tabla al vender
     evaluada = Column(Boolean, nullable=False, default=False)
     premio = Column(DINERO)
-    detalle_eval = Column(String(20))  # '1ro'|'2do'|'3ro'|'1-2'|'1-3'|'2-3'|'sp'|'tr'
+    detalle_eval = Column(String(20))  # '1ro'|'2do'|'3ro'|'2do+3ro'|'1-2'|'1-3'|'2-3'|'sp'|'tr'
     pagada = Column(Boolean, nullable=False, default=False)
     pagado_en = Column(DateTime)
     pagado_por_usuario_id = Column(Integer, ForeignKey("usuarios.id"))

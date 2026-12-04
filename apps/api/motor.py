@@ -43,10 +43,18 @@ def evaluar_jugada(jugada, res_a, res_b=None):
     monto = D(jugada.monto)
     tipo = jugada.tipo.codigo
     if tipo == "QN":
+        # Cada posición es una tómbola independiente: si el mismo número sale
+        # en 2.º y 3.º (p. ej. 19-03-03), se acumulan ambos factores.
+        # Un return temprano descartaba la tercera cuando ya coincidía la segunda.
+        premio = D(0)
+        aciertos = []
         for clave, numero in (("1ro", res_a.premio1), ("2do", res_a.premio2), ("3ro", res_a.premio3)):
             if jugada.n1 == numero:
-                return D(monto * factores[clave]), clave
-        return D(0), None
+                premio += D(monto * factores[clave])
+                aciertos.append(clave)
+        if not aciertos:
+            return D(0), None
+        return premio, "+".join(aciertos)
     if tipo == "PL":
         if jugada.n1 == jugada.n2:
             # La tabla vigente solo paga 1-2, 1-3 y 2-3. Los tres premios

@@ -1,0 +1,135 @@
+{
+  "modo": "solo_lectura_preview",
+  "fuente": "producción (lectura) + motor local corregido",
+  "fecha_preview": "2026-12-04",
+  "publicacion_render": "pendiente_autorizacion",
+  "cambios_produccion": "pendiente_autorizacion",
+  "regla": "QN acumula factores de cada posición independiente; 19-03-03 con QN 03 paga 2do+3ro",
+  "resumen": {
+    "tickets": 3,
+    "todos_prueba": true,
+    "tickets_reales": 0,
+    "diferencia_total_rd": "540.00"
+  },
+  "tickets": [
+    {
+      "ticket_id": 186,
+      "serial": "905736550354",
+      "banca": "BANCA CASTILLO (1301)",
+      "tipo_ticket": "prueba",
+      "es_prueba": true,
+      "estado": "pagado",
+      "vendido_en": "2026-11-19 18:30:21",
+      "pagado_en": "2026-11-20 18:00:51",
+      "vendedor": "1305",
+      "pagador": "1305",
+      "jugada_afectada": {
+        "jugada_id": 2914,
+        "sorteo": "Lotería Nacional 9:00 PM",
+        "fecha": "2026-11-19",
+        "numeros": "80",
+        "monto_apostado": "25.00",
+        "factores": {"1ro": "70.00", "2do": "8.00", "3ro": "4.00"},
+        "resultado_oficial": "47-80-80",
+        "detalle_eval_actual": "2do",
+        "detalle_eval_correcto": "2do+3ro"
+      },
+      "premio_total_actual": "200.00",
+      "premio_correcto": "300.00",
+      "pago_ya_registrado": "200.00",
+      "pago_operacion_id": "3b7a03fe-fcb1-430b-b3a9-18f4912620f3",
+      "auditoria_pago": "pago_prueba monto 200.00 (MI CAJA 8165→7965, sin caja general)",
+      "diferencia": "100.00",
+      "operacion_ajuste_propuesta": "ajuste-qn-acum-t186-j2914",
+      "plan": "Conservar pago 200 y jugada pagada; ajustar +100 a MI CAJA prueba; premio_total→300"
+    },
+    {
+      "ticket_id": 245,
+      "serial": "700406703822",
+      "banca": "BANCA PEGUERO",
+      "tipo_ticket": "prueba",
+      "es_prueba": true,
+      "estado": "pagado",
+      "vendido_en": "2026-11-19 20:44:46",
+      "pagado_en": "2026-12-02 17:29:05",
+      "vendedor": "12345",
+      "pagador": "12345",
+      "jugada_afectada": {
+        "jugada_id": 3482,
+        "sorteo": "Lotería Nacional 9:00 PM",
+        "fecha": "2026-11-19",
+        "numeros": "80",
+        "monto_apostado": "10.00",
+        "factores": {"1ro": "70.00", "2do": "8.00", "3ro": "4.00"},
+        "resultado_oficial": "47-80-80",
+        "detalle_eval_actual": "2do",
+        "detalle_eval_correcto": "2do+3ro"
+      },
+      "premio_total_actual": "80.00",
+      "premio_correcto": "120.00",
+      "pago_ya_registrado": "80.00",
+      "pago_operacion_id": "38efb22e-4bcd-4718-8467-df1f79d0f69c",
+      "auditoria_pago": "pago_prueba monto 80.00 (MI CAJA 47185→47105, sin caja general)",
+      "diferencia": "40.00",
+      "operacion_ajuste_propuesta": "ajuste-qn-acum-t245-j3482",
+      "plan": "Conservar pago 80 y jugada pagada; ajustar +40 a MI CAJA prueba; premio_total→120"
+    },
+    {
+      "ticket_id": 2886,
+      "serial": "120373699118",
+      "banca": "BANCA CASTILLO (1301)",
+      "tipo_ticket": "prueba",
+      "es_prueba": true,
+      "estado": "pagado",
+      "vendido_en": "2026-12-03 20:34:20",
+      "pagado_en": "2026-12-04 11:29:54",
+      "vendedor": "1305",
+      "pagador": "1305",
+      "otras_jugadas": [
+        {
+          "jugada_id": 35015,
+          "sorteo": "Leidsa 8:55 PM",
+          "numeros": "03",
+          "monto": "100.00",
+          "resultado_oficial": "5-45-32",
+          "premio": "0.00",
+          "nota": "Leidsa no genera premio adicional"
+        }
+      ],
+      "jugada_afectada": {
+        "jugada_id": 35016,
+        "sorteo": "La Anguila 9:00 PM",
+        "fecha": "2026-12-03",
+        "numeros": "03",
+        "monto_apostado": "100.00",
+        "factores": {"1ro": "70.00", "2do": "8.00", "3ro": "4.00"},
+        "resultado_oficial": "19-03-03",
+        "detalle_eval_actual": "2do",
+        "detalle_eval_correcto": "2do+3ro",
+        "desglose": "100×8 (2do) + 100×4 (3ro) = 1200"
+      },
+      "premio_total_actual": "800.00",
+      "premio_correcto": "1200.00",
+      "pago_ya_registrado": "800.00",
+      "pago_operacion_id": "173f4f06-c03a-40a1-9331-75d8c35c0443",
+      "auditoria_pago": "pago_prueba monto 800.00 (MI CAJA 45155→44355, sin caja general)",
+      "diferencia": "400.00",
+      "operacion_ajuste_propuesta": "ajuste-qn-acum-t2886-j35016",
+      "plan_2886": {
+        "conservar_pago_original_800": true,
+        "conservar_jugada_pagada": true,
+        "conservar_pago_operacion_id": "173f4f06-c03a-40a1-9331-75d8c35c0443",
+        "actualizar_premio_jugada": "800.00 → 1200.00",
+        "actualizar_detalle_eval": "2do → 2do+3ro",
+        "premio_total_ticket": "800.00 → 1200.00",
+        "ajuste_nuevo": {
+          "monto": "400.00",
+          "accion_auditoria": "pago_ajuste_qn_acum",
+          "operacion_id": "ajuste-qn-acum-t2886-j35016",
+          "bolsa": "prueba",
+          "protege_duplicados": "si ya existe auditoría con ese operacion_id, no vuelve a desembolsar"
+        }
+      }
+    }
+  ]
+}

@@ -27,6 +27,51 @@ def test_qn_primero_segundo_tercero(entorno):
     assert c3["jugadas"][0]["detalle_eval"] == "3ro"
 
 
+def test_qn_acumula_segunda_y_tercera_cuando_el_numero_repite(entorno):
+    """Caso ticket 2886: QN 03 × RD$100 frente a 19-03-03 = 2.º×8 + 3.º×4 = RD$1,200."""
+    for clave, factor in (("1ro", 70), ("2do", 8), ("3ro", 4)):
+        r = entorno.c.post("/tabla-pagos", json={
+            "tipo": "QN", "clave": clave, "factor": factor, "vigente_desde": "2026-11-14 09:00",
+        }, headers=entorno.admin)
+        assert r.status_code == 201, r.text
+
+    b = entorno.banca(saldo=20000, nombre="BANCA CASTILLO", usuario="2886caj", clave="1234")
+    s = entorno.sorteo_id("La Anguila 9:00 PM")
+    # Una sola posición sigue pagando solo ese factor (2.º ×8).
+    solo_2do = _qn(entorno, b["headers"], s, "03", 100)
+    entorno.liquidar(s, 19, 3, 45)
+    c_solo = entorno.consultar(solo_2do)
+    assert float(c_solo["premio_total"]) == 800.00
+    assert c_solo["jugadas"][0]["detalle_eval"] == "2do"
+
+    # Mismo número en 2.º y 3.º: acumula ambos factores.
+    s2 = entorno.sorteo_id("La Anguila 10:00 PM")
+    ticket = _qn(entorno, b["headers"], s2, "03", 100)
+    entorno.liquidar(s2, 19, 3, 3)
+    c = entorno.consultar(ticket)
+    assert c["estado"] == "ganador"
+    assert float(c["premio_total"]) == 1200.00
+    assert c["jugadas"][0]["detalle_eval"] == "2do+3ro"
+
+    pago = entorno.c.post("/panel/tickets/pagar", json={
+        "id": ticket["id"], "serial": ticket["serial"],
+        "sucursal_id": b["sucursal"]["id"], "operacion_id": "pago-qn-1200",
+    }, headers=entorno.admin)
+    assert pago.status_code == 200, pago.text
+    pagado = entorno.consultar(ticket)
+    assert pagado["estado"] == "pagado"
+    assert float(pagado["premio_total"]) == 1200.00
+    assert float(pagado.get("premio_pagado") or 1200) == 1200.00
+
+    # Reintento: no vuelve a desembolsar el premio ya registrado.
+    reintento = entorno.c.post("/panel/tickets/pagar", json={
+        "id": ticket["id"], "serial": ticket["serial"],
+        "sucursal_id": b["sucursal"]["id"], "operacion_id": "pago-qn-1200-bis",
+    }, headers=entorno.admin)
+    assert reintento.status_code in (409, 400), reintento.text
+    assert entorno.consultar(ticket)["estado"] == "pagado"
+
+
 def test_pl_combinaciones(entorno):
     b = entorno.banca()
     s = entorno.sorteo_id("La Primera 12")
