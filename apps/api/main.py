@@ -1143,7 +1143,8 @@ def borrar_limite(limite_id: int, db=Depends(get_db), usuario=Depends(requiere_r
 
 
 class LimiteCajeraIn(BaseModel):
-    usuario_id: int
+    # Opcional: si se omite, el tope queda de la banquera (compartido).
+    usuario_id: int | None = None
     sorteo_id: int | None = None
     sorteo2_id: int | None = None
     tipo: str
@@ -1154,9 +1155,10 @@ class LimiteCajeraIn(BaseModel):
 
 @app.get("/limites-cajera")
 def listar_limites_cajera(usuario_id: int | None = None, sucursal_id: int | None = None,
+                          banquera_id: int | None = None,
                           db=Depends(get_db), usuario=Depends(requiere_rol("admin"))):
     sid = permisos.resolver_filtro_sucursal(db, usuario, sucursal_id)
-    return servicios.listar_limites_cajera(db, usuario_id, sid)
+    return servicios.listar_limites_cajera(db, usuario_id, sid, banquera_id=banquera_id)
 
 
 @app.post("/limites-cajera", status_code=201)
@@ -1236,8 +1238,11 @@ def importar_resultados(datos: ImportarIn, db=Depends(get_db),
 
 
 @app.get("/resultados/tablero")
-def tablero_resultados(db=Depends(get_db), usuario=Depends(panel_actual)):
-    return servicios.tablero_resultados(db, servicios.ahora_local().date())
+def tablero_resultados(fecha: str | None = None, db=Depends(get_db),
+                       usuario=Depends(panel_actual)):
+    """Lectura del tablero. `fecha` opcional (YYYY-MM-DD); por defecto hoy RD."""
+    dia = _fecha(fecha) if fecha else servicios.ahora_local().date()
+    return servicios.tablero_resultados(db, dia)
 
 
 @app.get("/movil/admin")

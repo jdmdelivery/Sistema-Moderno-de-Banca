@@ -203,6 +203,16 @@
   </div>
   <p id="inicio-periodo" class="nota inicio-periodo"></p>
   <div id="inicio-operativo" class="cards cards-inicio" data-bloque="operativo" aria-label="Resumen financiero"></div>
+  <div id="inicio-resultados" class="inicio-resultados" aria-label="Resultados de loterías">
+    <div class="inicio-resultados-cab">
+      <h3>Resultados de loterías</h3>
+      <label class="inicio-res-fecha">Fecha
+        <input id="ini-res-fecha" type="date">
+      </label>
+    </div>
+    <p id="inicio-res-msg" class="msg"></p>
+    <div id="inicio-res-tabla" class="inicio-res-tabla"></div>
+  </div>
   <p class="nota solo-escritorio">PostgreSQL está en el plan gratuito de Render. Ese plan vence y no hace respaldos por sí solo. Exporte una copia de la base antes del vencimiento y antes de usar dinero real.</p>
 </section>
 
@@ -430,12 +440,10 @@
 </section>
 
 <section id="sec-limites" class="seccion">
-  <h2>Límites por cajera</h2>
-  <p class="nota">Cada número, palé, súper palé y tripleta tienen su propio máximo del día. El límite general, si existe, sigue aplicando cuando es más bajo. El orden de los números no evade el tope.</p>
-  <h3>Elegir cajera</h3>
-  <div class="form">
-    <label>Sucursal<select id="lim-sucursal"></select></label>
-    <label>Cajera<select id="lim-cajera"></select></label>
+  <h2>Límites compartidos por banquera</h2>
+  <p class="nota">Guarde el tope una sola vez: todas las cajeras de esta banquera (también en bancas distintas) comparten el mismo saldo del día. No hace falta elegir cajera ni banca. Cada número, palé, súper palé y tripleta tienen su propio máximo. El límite general, si existe, sigue aplicando cuando es más bajo.</p>
+  <div class="form lim-banquera-box">
+    <p id="lim-banquera" class="nota lim-banquera">Banquera: —</p>
   </div>
   <h3>Límites de quiniela</h3>
   <div class="form">

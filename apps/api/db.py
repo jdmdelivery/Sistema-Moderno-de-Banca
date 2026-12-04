@@ -242,6 +242,13 @@ def _columnas_faltantes():
                     conn.execute(text(
                         f"ALTER TABLE {tabla} {_agregar_columna(eng)} sorteo2_id INTEGER NOT NULL DEFAULT 0"
                     ))
+    if "limites_cajera" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("limites_cajera")}
+        with eng.begin() as conn:
+            if "banquera_id" not in cols:
+                conn.execute(text(
+                    f"ALTER TABLE limites_cajera {_agregar_columna(eng)} banquera_id INTEGER"
+                ))
     _proteger_pago_parcial()
 
 

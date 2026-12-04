@@ -598,10 +598,14 @@ def _etiqueta_sorteos(db, sorteo_id, sorteo2_id=0):
     return f"{n1} × {n2}"
 
 
-def _acumulado_numero(db, sorteo_id, tipo_id, clave, fecha, usuario_id=None, sorteo2_id=0, es_prueba=False):
+def _acumulado_numero(
+    db, sorteo_id, tipo_id, clave, fecha, usuario_id=None, sorteo2_id=0, es_prueba=False,
+    usuario_ids=None,
+):
     """Suma montos del día cuya clave (QN/PL/SP ordenada, TR multiset) coincide.
     SP acumula el cruce de loterías sin importar el orden guardado en la jugada.
-    Solo suma tickets del mismo ámbito (real o prueba) que la venta en curso."""
+    Solo suma tickets del mismo ámbito (real o prueba) que la venta en curso.
+    `usuario_ids` suma el pool compartido de una banquera."""
     sid, sid2 = _par_sorteos_limite(sorteo_id, sorteo2_id)
     consulta = (
         db.query(Jugada)
@@ -622,13 +626,122 @@ def _acumulado_numero(db, sorteo_id, tipo_id, clave, fecha, usuario_id=None, sor
         )
     else:
         consulta = consulta.filter(Jugada.sorteo_id == sid)
-    if usuario_id is not None:
+    if usuario_ids is not None:
+        ids = [int(x) for x in usuario_ids if x is not None]
+        if not ids:
+            return D(0)
+        consulta = consulta.filter(Ticket.usuario_id.in_(ids))
+    elif usuario_id is not None:
         consulta = consulta.filter(Ticket.usuario_id == usuario_id)
     total = D(0)
     for jugada in consulta.all():
         if clave_numero(jugada.n1, jugada.n2, jugada.n3) == clave:
             total += D(jugada.monto)
     return total
+
+
+def _banquera_id_de(db, operador):
+    """Admin (banquera) que agrupa a la cajera para el tope compartido."""
+    from . import permisos as perm
+
+    if operador is None:
+        return None
+    lim = (
+        db.query(LimiteCajera)
+        .filter(
+            LimiteCajera.usuario_id == operador.id,
+            LimiteCajera.banquera_id.isnot(None),
+        )
+        .order_by(LimiteCajera.id.desc())
+        .first()
+    )
+    if lim is not None:
+        return lim.banquera_id
+    sid = getattr(operador, "sucursal_id", None)
+    if sid:
+        admin_home = (
+            db.query(Usuario)
+            .filter(
+                Usuario.rol == "admin",
+                Usuario.sucursal_id == sid,
+                Usuario.activo.is_(True),
+                Usuario.eliminado.is_(False),
+            )
+            .order_by(Usuario.id)
+            .first()
+        )
+        if admin_home is not None:
+            return admin_home.id
+        lim = (
+            db.query(LimiteCajera)
+            .filter(
+                LimiteCajera.sucursal_id == sid,
+                LimiteCajera.banquera_id.isnot(None),
+            )
+            .order_by(LimiteCajera.id.desc())
+            .first()
+        )
+        if lim is not None:
+            return lim.banquera_id
+        # Tope canónico de una banquera cuyo alcance cubre esta banca.
+        candidatos = []
+        for (bid,) in (
+            db.query(LimiteCajera.banquera_id)
+            .filter(LimiteCajera.banquera_id.isnot(None))
+            .distinct()
+            .all()
+        ):
+            banquera = db.get(Usuario, bid)
+            if banquera is None:
+                continue
+            if banquera.sucursal_id == sid:
+                return bid
+            alcance = perm.alcance_sucursal_ids(db, banquera)
+            if alcance is None and banquera.sucursal_id is None:
+                candidatos.append(bid)
+            elif alcance is not None and int(sid) in alcance:
+                candidatos.append(bid)
+        if len(candidatos) == 1:
+            return candidatos[0]
+    return None
+
+
+def _usuario_ids_pool_banquera(db, banquera_id):
+    """Cajeras que consumen el mismo saldo de la banquera (todas sus bancas)."""
+    from . import permisos as perm
+
+    if banquera_id is None:
+        return set()
+    banquera = db.get(Usuario, banquera_id)
+    ids = set()
+    if banquera is not None:
+        alcance = perm.alcance_sucursal_ids(db, banquera)
+        q = db.query(Usuario.id).filter(
+            Usuario.rol == "operador",
+            Usuario.activo.is_(True),
+            Usuario.eliminado.is_(False),
+        )
+        if alcance is None:
+            # Compat global: si la banquera tiene banca sede, no mezclar otras banqueras.
+            if getattr(banquera, "sucursal_id", None) is not None:
+                ids = {
+                    int(r[0])
+                    for r in q.filter(Usuario.sucursal_id == int(banquera.sucursal_id)).all()
+                }
+            else:
+                ids = {int(r[0]) for r in q.all()}
+        elif alcance:
+            ids = {int(r[0]) for r in q.filter(Usuario.sucursal_id.in_(list(alcance))).all()}
+    # Incluye cajeras con límite explícito bajo esa banquera (bancas distintas).
+    ids |= {
+        int(r[0])
+        for r in db.query(LimiteCajera.usuario_id)
+        .filter(LimiteCajera.banquera_id == banquera_id)
+        .distinct()
+        .all()
+        if r[0] is not None
+    }
+    return ids
 
 
 def _limites_cajera_aplicables(filas, sorteo_id, sorteo2_id, clave):
@@ -721,13 +834,18 @@ def vender(db, terminal, operador, jugadas_in, ahora=None, operacion_id=None):
                                    "monto": monto, "factores": factores})
                 total += monto
 
-    # El tope general y el de la cajera se revisan por número, lotería y fecha.
+    # El tope general y el de la banquera se revisan por número, lotería y fecha.
     # El más bajo de los dos bloquea. Un tope de "todos" aplica a cada número por separado.
     # SP: el par de loterías se normaliza; TR/PL: la clave ordena la combinación (anti-evasión).
+    # El acumulado de banquera es compartido entre todas sus cajeras (también en otras bancas).
     # El acumulado usa el mismo ámbito real/prueba que la venta actual.
     venta_es_prueba = modo_desarrollo()
     acumulado_general = {}
     acumulado_cajera = {}
+    banquera_id = _banquera_id_de(db, operador)
+    pool_banquera = _usuario_ids_pool_banquera(db, banquera_id) if banquera_id else set()
+    if operador is not None and getattr(operador, "id", None):
+        pool_banquera = set(pool_banquera) | {int(operador.id)}
     for e in expandidas:
         clave = clave_numero(e["n1"], e["n2"], e["n3"])
         sid2 = e["sorteo2"].id if e["sorteo2"] is not None else 0
@@ -764,10 +882,13 @@ def vender(db, terminal, operador, jugadas_in, ahora=None, operacion_id=None):
             extra = acumulado_general.get(llave, D(0)) + e["monto"]
             _revisar_tope("Límite alcanzado", clave, etiqueta, general.monto_max_acumulado, ya, extra)
             acumulado_general[llave] = extra
+        filtros_banquera = [LimiteCajera.usuario_id == operador.id]
+        if banquera_id is not None:
+            filtros_banquera.append(LimiteCajera.banquera_id == banquera_id)
         candidatos = (
             db.query(LimiteCajera)
             .filter(
-                LimiteCajera.usuario_id == operador.id,
+                or_(*filtros_banquera),
                 LimiteCajera.tipo_jugada_id == e["tipo"].id,
                 LimiteCajera.clave_numero.in_([clave, CUALQUIER_NUMERO]),
             )
@@ -778,13 +899,30 @@ def vender(db, terminal, operador, jugadas_in, ahora=None, operacion_id=None):
         propios = _limites_cajera_aplicables(candidatos, sid, sid2, clave)
         if propios:
             tope = min(propios, key=lambda fila: D(fila.monto_max_acumulado))
-            ya = _acumulado_numero(
-                db, sid, e["tipo"].id, clave, fecha, operador.id,
-                sorteo2_id=sid2, es_prueba=venta_es_prueba,
-            )
+            # Bloqueo de escritura (PG FOR UPDATE + SQLite) antes de leer el acumulado.
+            for fila in sorted(propios, key=lambda f: f.id):
+                db.execute(
+                    update(LimiteCajera)
+                    .where(LimiteCajera.id == fila.id)
+                    .values(monto_max_acumulado=fila.monto_max_acumulado)
+                )
+            db.flush()
+            if getattr(tope, "banquera_id", None):
+                ya = _acumulado_numero(
+                    db, sid, e["tipo"].id, clave, fecha,
+                    sorteo2_id=sid2, es_prueba=venta_es_prueba,
+                    usuario_ids=pool_banquera or {operador.id},
+                )
+                etiqueta_tope = "Límite de la banquera alcanzado"
+            else:
+                ya = _acumulado_numero(
+                    db, sid, e["tipo"].id, clave, fecha, operador.id,
+                    sorteo2_id=sid2, es_prueba=venta_es_prueba,
+                )
+                etiqueta_tope = "Límite de la cajera alcanzado"
             extra = acumulado_cajera.get(llave, D(0)) + e["monto"]
             _revisar_tope(
-                "Límite de la cajera alcanzado", clave, etiqueta,
+                etiqueta_tope, clave, etiqueta,
                 tope.monto_max_acumulado, ya, extra,
             )
             acumulado_cajera[llave] = extra
@@ -2062,6 +2200,7 @@ def aplicar_limite_todas(db, tipo_codigo, numeros, monto, usuario_id, reemplazar
 def limite_cajera_a_dict(db, fila):
     cajera = db.get(Usuario, fila.usuario_id)
     sucursal = db.get(Sucursal, fila.sucursal_id)
+    banquera = db.get(Usuario, getattr(fila, "banquera_id", None)) if getattr(fila, "banquera_id", None) else None
     tipo = db.get(TipoJugada, fila.tipo_jugada_id)
     sid2 = int(getattr(fila, "sorteo2_id", 0) or 0)
     codigo = tipo.codigo if tipo else "?"
@@ -2069,6 +2208,12 @@ def limite_cajera_a_dict(db, fila):
         numero = "Todos los números" if codigo == "QN" else "Cualquier combinación"
     else:
         numero = fila.clave_numero
+    banquera_nombre = ""
+    if banquera is not None:
+        banquera_nombre = banquera.nombre or banquera.usuario or ""
+    compartido = bool(getattr(fila, "banquera_id", None)) and (
+        banquera is not None and fila.usuario_id == banquera.id
+    )
     return {
         "id": fila.id,
         "usuario_id": fila.usuario_id,
@@ -2076,6 +2221,9 @@ def limite_cajera_a_dict(db, fila):
         "usuario": cajera.usuario if cajera else "",
         "sucursal_id": fila.sucursal_id,
         "sucursal": sucursal.nombre if sucursal else "",
+        "banquera_id": getattr(fila, "banquera_id", None),
+        "banquera": banquera_nombre,
+        "compartido": compartido,
         "sorteo_id": fila.sorteo_id,
         "sorteo2_id": sid2,
         "sorteo": _etiqueta_sorteos(db, fila.sorteo_id, sid2),
@@ -2093,6 +2241,21 @@ def _clave_limite(tipo, numeros):
     return clave_numero(n1, n2, n3)
 
 
+def _sucursal_ancla_banquera(db, admin):
+    """Sucursal para anclar el tope canónico de la banquera."""
+    from . import permisos as perm
+
+    if getattr(admin, "sucursal_id", None):
+        return int(admin.sucursal_id)
+    alcance = perm.alcance_sucursal_ids(db, admin)
+    if alcance:
+        return int(sorted(alcance)[0])
+    primera = db.query(Sucursal).order_by(Sucursal.id).first()
+    if primera is None:
+        raise ErrorServicio(400, "No hay bancas para asociar el límite")
+    return int(primera.id)
+
+
 def guardar_limite_cajera(
     db, admin, usuario_id, sorteo_id, tipo_codigo, numeros, monto, limite_id=None, sorteo2_id=None,
 ):
@@ -2102,10 +2265,19 @@ def guardar_limite_cajera(
         raise ErrorServicio(403, "Solo un administrador puede guardar límites de cajera")
     if D(monto) <= 0:
         raise ErrorServicio(400, "El monto máximo debe ser mayor que cero")
-    cajera = db.get(Usuario, usuario_id)
-    if cajera is None or cajera.rol != "operador" or not cajera.activo or not cajera.sucursal_id:
-        raise ErrorServicio(400, "Seleccione una cajera activa")
-    perm.assert_usuario_en_alcance(db, admin, cajera)
+    # Sin cajera: tope canónico de la banquera (compartido entre todas sus cajeras).
+    compartido = usuario_id is None or int(usuario_id) == 0
+    cajera = None
+    if not compartido:
+        cajera = db.get(Usuario, usuario_id)
+        if cajera is None or cajera.rol != "operador" or not cajera.activo or not cajera.sucursal_id:
+            raise ErrorServicio(400, "Seleccione una cajera activa")
+        perm.assert_usuario_en_alcance(db, admin, cajera)
+        ancla_usuario_id = cajera.id
+        ancla_sucursal_id = cajera.sucursal_id
+    else:
+        ancla_usuario_id = admin.id
+        ancla_sucursal_id = _sucursal_ancla_banquera(db, admin)
     tipo = db.query(TipoJugada).filter_by(codigo=str(tipo_codigo).upper()).first()
     if tipo is None or tipo.codigo not in ("QN", "PL", "SP", "TR"):
         raise ErrorServicio(400, "El tipo de límite no es válido")
@@ -2127,27 +2299,55 @@ def guardar_limite_cajera(
         if sorteo and db.get(Sorteo, sorteo) is None:
             raise ErrorServicio(404, "La lotería no existe")
     clave = _clave_limite(tipo, numeros)
-    otro = (
-        db.query(LimiteCajera)
-        .filter_by(
-            usuario_id=cajera.id, sorteo_id=sorteo, sorteo2_id=sorteo2,
-            tipo_jugada_id=tipo.id, clave_numero=clave,
+    if compartido:
+        otro = (
+            db.query(LimiteCajera)
+            .filter(
+                LimiteCajera.banquera_id == admin.id,
+                LimiteCajera.usuario_id == admin.id,
+                LimiteCajera.sorteo_id == sorteo,
+                LimiteCajera.sorteo2_id == sorteo2,
+                LimiteCajera.tipo_jugada_id == tipo.id,
+                LimiteCajera.clave_numero == clave,
+            )
+            .first()
         )
-        .first()
-    )
+        if otro is None:
+            otro = (
+                db.query(LimiteCajera)
+                .filter(
+                    LimiteCajera.banquera_id == admin.id,
+                    LimiteCajera.sorteo_id == sorteo,
+                    LimiteCajera.sorteo2_id == sorteo2,
+                    LimiteCajera.tipo_jugada_id == tipo.id,
+                    LimiteCajera.clave_numero == clave,
+                )
+                .order_by(LimiteCajera.id)
+                .first()
+            )
+    else:
+        otro = (
+            db.query(LimiteCajera)
+            .filter_by(
+                usuario_id=cajera.id, sorteo_id=sorteo, sorteo2_id=sorteo2,
+                tipo_jugada_id=tipo.id, clave_numero=clave,
+            )
+            .first()
+        )
     if limite_id:
         fila = db.get(LimiteCajera, limite_id)
         if fila is None:
             raise ErrorServicio(404, "El límite no existe")
         if otro is not None and otro.id != fila.id:
-            raise ErrorServicio(409, "Esa cajera ya tiene ese límite")
+            raise ErrorServicio(409, "Ese límite ya existe")
     elif otro is not None:
         fila = otro
     else:
-        fila = LimiteCajera(usuario_id=cajera.id, sucursal_id=cajera.sucursal_id)
+        fila = LimiteCajera(usuario_id=ancla_usuario_id, sucursal_id=ancla_sucursal_id)
         db.add(fila)
-    fila.usuario_id = cajera.id
-    fila.sucursal_id = cajera.sucursal_id
+    fila.usuario_id = ancla_usuario_id
+    fila.sucursal_id = ancla_sucursal_id
+    fila.banquera_id = admin.id
     fila.sorteo_id = sorteo
     fila.sorteo2_id = sorteo2
     fila.tipo_jugada_id = tipo.id
@@ -2155,21 +2355,43 @@ def guardar_limite_cajera(
     fila.monto_max_acumulado = D(monto)
     db.flush()
     auditar(db, "limite_cajera", fila.id, "limite_cajera", usuario_id=admin.id, detalle={
-        "cajera_id": cajera.id, "sorteo_id": sorteo, "sorteo2_id": sorteo2,
+        "cajera_id": None if compartido else cajera.id,
+        "banquera_id": admin.id, "sorteo_id": sorteo, "sorteo2_id": sorteo2,
         "tipo": tipo.codigo, "clave": clave, "monto": str(D(monto)),
+        "compartido": compartido,
     })
     db.commit()
     db.refresh(fila)
     return limite_cajera_a_dict(db, fila)
 
 
-def listar_limites_cajera(db, usuario_id=None, sucursal_id=None):
+def listar_limites_cajera(db, usuario_id=None, sucursal_id=None, banquera_id=None):
     q = db.query(LimiteCajera)
     if usuario_id is not None:
         q = q.filter(LimiteCajera.usuario_id == usuario_id)
     if sucursal_id is not None:
         q = q.filter(LimiteCajera.sucursal_id == sucursal_id)
-    return [limite_cajera_a_dict(db, fila) for fila in q.order_by(LimiteCajera.id.desc()).all()]
+    if banquera_id is not None:
+        q = q.filter(LimiteCajera.banquera_id == banquera_id)
+    filas = [limite_cajera_a_dict(db, fila) for fila in q.order_by(LimiteCajera.id.desc()).all()]
+    # Una fila por tope de banquera (evita duplicados viejos por cajera).
+    if banquera_id is not None and usuario_id is None:
+        vistos = set()
+        unicos = []
+        for fila in filas:
+            llave = (
+                fila.get("banquera_id"),
+                fila.get("sorteo_id"),
+                fila.get("sorteo2_id"),
+                fila.get("tipo"),
+                fila.get("clave_numero"),
+            )
+            if llave in vistos:
+                continue
+            vistos.add(llave)
+            unicos.append(fila)
+        return unicos
+    return filas
 
 
 def borrar_limite_cajera(db, admin, limite_id):
@@ -2396,8 +2618,30 @@ def _estado_panel(db, sorteo, resultado, hoy, momento, fallo):
     return "PENDIENTE", "Todavía no hay tres números. La fuente es el widget de Conéctate."
 
 
+def _sorteo_juega_en(sorteo, dia):
+    dias = {d.strip() for d in (sorteo.dias_activos or "").split(",") if d.strip()}
+    return str(dia.isoweekday()) in dias
+
+
+def _estado_vista_tablero(confirmado, fecha, hora_cierre, momento):
+    """Vista compacta del Dashboard: confirmado | abierta | pendiente."""
+    if confirmado:
+        return "confirmado"
+    if fecha > momento.date():
+        return "abierta"
+    if fecha < momento.date():
+        return "pendiente"
+    cierre = datetime.combine(fecha, hora_cierre)
+    return "abierta" if momento < cierre else "pendiente"
+
+
 def tablero_resultados(db, hoy=None):
-    """Los 40 sorteos con el estado de su resultado. No confirma ni paga."""
+    """Sorteos del día con estado de resultado. No confirma ni paga.
+
+    Incluye hora de cierre y estado_vista para el Dashboard (Abierta /
+    números confirmados / Pendiente de resultado). Solo loterías activas
+    ese día de la semana.
+    """
     hoy = hoy or ahora_local().date()
     momento = ahora_local()
     ultima = (
@@ -2414,6 +2658,8 @@ def tablero_resultados(db, hoy=None):
     sorteos = db.query(Sorteo).filter_by(activo=True).order_by(Sorteo.orden, Sorteo.id).all()
     filas = []
     for sorteo in sorteos:
+        if not _sorteo_juega_en(sorteo, hoy):
+            continue
         resultado = (
             db.query(Resultado)
             .filter(Resultado.sorteo_id == sorteo.id, Resultado.fecha == hoy, Resultado.estado != "error_fuente")
@@ -2421,9 +2667,27 @@ def tablero_resultados(db, hoy=None):
             .first()
         )
         estado, motivo = _estado_panel(db, sorteo, resultado, hoy, momento, fallo)
-        base = por_id.get(sorteo.id, {})
+        base = dict(por_id.get(sorteo.id, {}) or {})
+        if not base:
+            base = {
+                "id": sorteo.id,
+                "nombre": sorteo.nombre,
+                "hora": sorteo.hora_sorteo.strftime("%H:%M"),
+                "fecha": None,
+                "premio1": None,
+                "premio2": None,
+                "premio3": None,
+                "estado": None,
+                "confirmado": False,
+                "vigente": False,
+                "pendiente": True,
+            }
+        base["hora_cierre"] = sorteo.hora_cierre.strftime("%H:%M")
         base["estado_panel"] = estado
         base["motivo_fuente"] = motivo
+        base["estado_vista"] = _estado_vista_tablero(
+            bool(base.get("confirmado")), hoy, sorteo.hora_cierre, momento,
+        )
         filas.append(base)
     return {"hoy": hoy.isoformat(), "zona": "America/Santo_Domingo", "sorteos": filas}
 

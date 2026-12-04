@@ -974,6 +974,10 @@ def test_captura_castillo_19_21_comision_en_fila_subtotal_y_pdf():
             assert "Cajero: Cajera A" in texto
         else:
             assert "Total comisión de cajeras" not in texto
+        # Una sola banca: pie unificado sin Sub-Total duplicado.
+        assert "Sub-Total" not in texto
+        assert "Total" in texto
+        assert "Total de Bancas: (1)" in texto
 
 
 def test_el_boton_resultado_no_cambia_la_fila_ni_mi_caja():
@@ -1112,3 +1116,82 @@ def test_resultado_resta_la_comision_ganada_una_vez_antes_y_despues_de_pagarla(e
     assert Decimal(detalle2["resultado_periodo"]["comision"]) == Decimal("19904.55")
     assert Decimal(resumen2["mi_caja"]) == mi_caja
     assert Decimal(str(entorno.saldo(suc["id"]))) == saldo_banca
+
+
+def _payload_una_banca(nombre, n_cajeros=9):
+    cajeros = []
+    for i in range(n_cajeros):
+        cajeros.append({
+            "nombre": f"Cajero {i + 1}", "venta": "100.00", "comision": "15.00",
+            "neto": "85.00", "premios": "0.00", "resultado": "85.00",
+        })
+    venta = f"{100 * n_cajeros:.2f}"
+    comision = f"{15 * n_cajeros:.2f}"
+    neto = f"{85 * n_cajeros:.2f}"
+    banca = {
+        "codigo": "1301",
+        "banca": nombre,
+        "loteria": {
+            "venta": venta, "comision": comision, "neto": neto,
+            "premios": "0.00", "resultado": neto,
+        },
+        "recargas": {"venta": "0.00", "comision": "0.00", "neto": "0.00"},
+        "resultado_total": neto,
+        "cajeros": cajeros,
+        "total_comision_cajeras": comision,
+    }
+    sub = {
+        "loteria": banca["loteria"], "recargas": banca["recargas"],
+        "resultado_total": neto, "bancas": 1,
+    }
+    return {
+        "empresa": "BANCA MODERNA",
+        "desde": "2026-12-03",
+        "hasta": "2026-12-03",
+        "impreso": "03/12/2026 10:00 PM",
+        "desglose_cajeros": True,
+        "grupos": [{"grupo_nombre": "GRUPO PRINCIPAL", "bancas": [banca], "subtotal": sub}],
+        "total": {**sub, "bancas": 1, "promedio_venta": venta},
+    }
+
+
+def test_pie_una_banca_solo_total_sin_subtotal_duplicado():
+    """Castillo / LQNF con 1 banca: Total + Total de Bancas:(1), sin Sub-Total."""
+    from apps.api.pdf_ventas_resumido import _empaquetar, _filas, _fuentes
+
+    for nombre in ("BANCA CASTILLO", "LA QUE NO FALLA"):
+        datos = _payload_una_banca(nombre, n_cajeros=4 if "FALLA" in nombre else 9)
+        pdf = construir(datos)
+        textos = _texto(_pdf(pdf))
+        unido = "\n".join(textos)
+        assert nombre in unido
+        assert "Sub-Total" not in unido
+        assert "Total de Bancas: (1)" in unido
+        assert unido.count("Total comisión de cajeras") == 1
+        # Pie continuo: Total + conteo + promedio en la misma página.
+        regular, negrita = _fuentes()
+        pags = _empaquetar(_filas(datos, regular, negrita))
+        ultima = "\n".join(
+            f.get("texto") or "" for f in pags[-1]
+            if f["tipo"] in ("total", "span", "subtotal")
+        )
+        assert "Total de Bancas: (1)" in ultima
+        assert "Promedio de Ventas por Banca" in ultima
+        assert "Sub-Total" not in ultima
+
+
+def test_pie_varias_bancas_conserva_subtotal_y_total():
+    datos = _datos_sinteticos(3)
+    pdf = construir(datos)
+    texto = _texto(_pdf(pdf))[0]
+    assert "Sub-Total" in texto
+    assert "Total de Bancas: (3)" in texto
+    assert "Promedio de Ventas por Banca" in texto
+
+
+def test_visor_js_omite_subtotal_con_una_banca():
+    js = (Path(__file__).resolve().parent.parent / "apps" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "function rvrTotalBancas" in js
+    assert "const varias = rvrTotalBancas(datos) > 1;" in js
+    assert "if (varias) filas.push({ tipo: \"subtotal\", grupo: g });" in js
+    assert "function rvrPaginasVisor" in js

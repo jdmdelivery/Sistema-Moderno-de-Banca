@@ -125,9 +125,21 @@ def _partir(texto, fuente, tam, ancho):
     return lineas
 
 
+def _total_bancas(datos) -> int:
+    try:
+        return int((datos.get("total") or {}).get("bancas") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _filas(datos, fuente, negrita):
-    """Filas del documento, con el alto que ocupan. Ninguna se parte entre páginas."""
+    """Filas del documento, con el alto que ocupan. Ninguna se parte entre páginas.
+
+    Una sola banca: solo fila «Total» (sin Sub-Total duplicado) + Total de Bancas.
+    Varias bancas: subtotales por grupo y total general.
+    """
     filas = []
+    varias = _total_bancas(datos) > 1
     for grupo in datos.get("grupos") or []:
         n = len(grupo.get("bancas") or [])
         if grupo.get("subtotal"):
@@ -169,7 +181,7 @@ def _filas(datos, fuente, negrita):
                         "monto": banca.get("total_comision_cajeras") or 0,
                         "alto": ALTO_FILA,
                     })
-        if grupo.get("subtotal"):
+        if varias and grupo.get("subtotal"):
             filas.append({
                 "tipo": "subtotal",
                 "texto": "Sub-Total",
@@ -247,6 +259,18 @@ def _alto_util():
     return _top_tabla() - (ALTO_CAB_TABLA * 2) - 24
 
 
+def _tamano_bloque_pie(filas, i):
+    """Pie continuo: Total + Total de Bancas + Promedio (y Sub-Total si lo precede)."""
+    fila = filas[i]
+    if fila["tipo"] == "total":
+        return min(3, len(filas) - i)
+    if fila["tipo"] == "subtotal":
+        j = i + 1
+        if j < len(filas) and filas[j]["tipo"] == "total":
+            return min(1 + 3, len(filas) - i)
+    return 1
+
+
 def _empaquetar(filas):
     disponible = _alto_util()
     paginas = []
@@ -254,13 +278,8 @@ def _empaquetar(filas):
     usado = 0
     i = 0
     while i < len(filas):
-        fila = filas[i]
-        bloque = 1
-        extra = 0
-        if fila["tipo"] == "total":
-            bloque = min(3, len(filas) - i)
-            extra = sum(filas[i + k]["alto"] for k in range(bloque))
-        alto = extra or fila["alto"]
+        bloque = _tamano_bloque_pie(filas, i)
+        alto = sum(filas[i + k]["alto"] for k in range(bloque))
         if actual and usado + alto > disponible:
             paginas.append(actual)
             actual = []

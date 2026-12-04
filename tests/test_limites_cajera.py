@@ -37,9 +37,13 @@ def test_quiniela_por_numero_pale_por_combinacion_y_otra_cajera(entorno, fijar_h
     entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "25", "monto": 500}])
     entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "26", "monto": 500}])
     exceso = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "25", "monto": 10}])
-    assert exceso.status_code == 409 and "cajera" in exceso.json()["detail"]
+    assert exceso.status_code == 409
+    assert "banquera" in exceso.json()["detail"] or "cajera" in exceso.json()["detail"]
     entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [real], "numeros": "25", "monto": 500}])
-    entorno.vender_ok(ana, [{"tipo": "QN", "sorteos": [primera], "numeros": "25", "monto": 500}])
+    # Misma banquera: Ana consume el mismo tope del 25 (ya lleno por Jose).
+    compartido = entorno.vender(ana, [{"tipo": "QN", "sorteos": [primera], "numeros": "25", "monto": 500}])
+    assert compartido.status_code == 409
+    assert "banquera" in compartido.json()["detail"] or "cajera" in compartido.json()["detail"]
     entorno.vender_ok(b["headers"], [{"tipo": "PL", "sorteos": [primera], "numeros": "12-34", "monto": 30}])
     entorno.vender_ok(b["headers"], [{"tipo": "PL", "sorteos": [primera], "numeros": "12-35", "monto": 30}])
     pale = entorno.vender(b["headers"], [{"tipo": "PL", "sorteos": [primera], "numeros": "34-12", "monto": 30}])
@@ -54,8 +58,12 @@ def test_quiniela_por_numero_pale_por_combinacion_y_otra_cajera(entorno, fijar_h
 
     _limite(entorno, jose, primera, "QN", "08", 100)
     propio = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "08", "monto": 150}])
-    assert propio.status_code == 409 and "cajera" in propio.json()["detail"]
-    entorno.vender_ok(ana, [{"tipo": "QN", "sorteos": [primera], "numeros": "08", "monto": 150}])
+    assert propio.status_code == 409
+    assert "banquera" in propio.json()["detail"] or "cajera" in propio.json()["detail"]
+    # Ana también queda bajo el tope compartido de la banquera.
+    ana_tope = entorno.vender(ana, [{"tipo": "QN", "sorteos": [primera], "numeros": "08", "monto": 150}])
+    assert ana_tope.status_code == 409
+    assert "banquera" in ana_tope.json()["detail"] or "cajera" in ana_tope.json()["detail"]
 
     lista = entorno.c.get(f"/limites-cajera?usuario_id={jose}", headers=entorno.admin).json()
     assert all(fila["usuario_id"] == jose for fila in lista)
@@ -87,7 +95,8 @@ def test_limites_tambien_acumulan_en_modo_desarrollo(entorno, monkeypatch):
     _limite(entorno, jose, primera, "QN", "33", 50)
     entorno.vender_ok(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "33", "monto": 40}])
     exceso = entorno.vender(b["headers"], [{"tipo": "QN", "sorteos": [primera], "numeros": "33", "monto": 20}])
-    assert exceso.status_code == 409 and "cajera" in exceso.json()["detail"]
+    assert exceso.status_code == 409
+    assert "banquera" in exceso.json()["detail"] or "cajera" in exceso.json()["detail"]
 
 
 def _limite_sp(entorno, usuario_id, s1, s2, numeros, monto):
@@ -117,11 +126,14 @@ def test_limites_sp_tr_orden_acumulado_y_aislamiento(entorno, fijar_hora):
     exceso_sp = entorno.vender(b["headers"], [{
         "tipo": "SP", "sorteos": [real, primera], "numeros": "19-07", "monto": 20,
     }])
-    assert exceso_sp.status_code == 409 and "cajera" in exceso_sp.json()["detail"]
-    # Otra cajera no comparte el tope de jose.
-    entorno.vender_ok(ana, [{
+    assert exceso_sp.status_code == 409
+    assert "banquera" in exceso_sp.json()["detail"] or "cajera" in exceso_sp.json()["detail"]
+    # Misma banquera: Ana también topa el acumulado compartido del SP.
+    ana_sp = entorno.vender(ana, [{
         "tipo": "SP", "sorteos": [primera, real], "numeros": "07-19", "monto": 40,
     }])
+    assert ana_sp.status_code == 409
+    assert "banquera" in ana_sp.json()["detail"] or "cajera" in ana_sp.json()["detail"]
 
     # SP general (*): cada combinación tiene su propio máximo.
     _limite_sp(entorno, jose, 0, 0, "*", 25)
@@ -164,9 +176,11 @@ def test_limites_sp_tr_orden_acumulado_y_aislamiento(entorno, fijar_hora):
         "tipo": "TR", "sorteos": [real], "numeros": "03-01-02", "monto": 5,
     }])
     assert split_tr.status_code == 409, split_tr.text
-    entorno.vender_ok(ana, [{
+    ana_tr = entorno.vender(ana, [{
         "tipo": "TR", "sorteos": [real], "numeros": "01-02-03", "monto": 15,
     }])
+    assert ana_tr.status_code == 409
+    assert "banquera" in ana_tr.json()["detail"] or "cajera" in ana_tr.json()["detail"]
 
     # Límite general (LimiteVenta) más restrictivo que el de cajera.
     entorno.c.post("/limites", json={

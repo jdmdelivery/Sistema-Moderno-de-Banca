@@ -755,6 +755,54 @@ function marcarChipInicio(tipo) {
   });
 }
 
+function pintarResultadosDashboard(datos) {
+  const destino = $("#inicio-res-tabla");
+  if (!destino) return;
+  const filas = datos.sorteos || [];
+  if (!filas.length) {
+    destino.innerHTML = '<p class="nota">Sin loterías para esa fecha.</p>';
+    return;
+  }
+  const cuerpo = filas.map((f) => {
+    const vista = f.estado_vista || (f.confirmado ? "confirmado" : (f.pendiente ? "pendiente" : "abierta"));
+    let numeros;
+    if (vista === "confirmado" && f.premio1 != null) {
+      numeros = `<td class="ini-res-num">${esc(f.premio1)}</td>
+      <td class="ini-res-num">${esc(f.premio2)}</td>
+      <td class="ini-res-num">${esc(f.premio3)}</td>`;
+    } else if (vista === "abierta") {
+      numeros = `<td class="ini-res-num ini-res-estado" colspan="3"><span class="ini-res-abierta">Abierta</span></td>`;
+    } else {
+      numeros = `<td class="ini-res-num ini-res-estado" colspan="3"><span class="ini-res-pendiente">Pendiente de resultado</span></td>`;
+    }
+    return `<tr>
+      <td class="ini-res-lot">${esc(f.nombre)}</td>
+      ${numeros}
+      <td class="ini-res-hora">${esc(f.hora_cierre || f.hora || "")}</td>
+    </tr>`;
+  }).join("");
+  destino.innerHTML = `<div class="tabla-scroll inicio-res-scroll"><table class="inicio-res-table">
+    <thead><tr>
+      <th>Lotería / sorteo</th><th>1ro</th><th>2do</th><th>3ro</th><th>Hora de cierre</th>
+    </tr></thead>
+    <tbody>${cuerpo}</tbody>
+  </table></div>`;
+}
+
+async function cargarResultadosDashboard(fecha) {
+  const input = $("#ini-res-fecha");
+  const elegida = (fecha || (input && input.value) || "").trim();
+  const q = elegida ? `?fecha=${encodeURIComponent(elegida)}` : "";
+  try {
+    const datos = await api("/resultados/tablero" + q);
+    if (input) input.value = datos.hoy;
+    pintarResultadosDashboard(datos);
+    msg("#inicio-res-msg", `${datos.sorteos.length} sorteo(s) · ${datos.zona}`, true);
+  } catch (e) {
+    msg("#inicio-res-msg", e.message, false);
+  }
+}
+
 async function cargarInicio(desde, hasta, chip) {
   if (!desde && !hasta && $("#ini-desde").value && $("#ini-hasta").value) {
     desde = $("#ini-desde").value;
@@ -778,6 +826,14 @@ async function cargarInicio(desde, hasta, chip) {
   if (chip !== undefined) marcarChipInicio(chip || null);
   else if (!desde && !hasta) marcarChipInicio("hoy");
   msg("#inicio-msg", "");
+  // Resultados: fecha propia (hoy RD la primera vez); no sigue el rango del resumen.
+  const resFecha = $("#ini-res-fecha");
+  if (resFecha && !resFecha.value) resFecha.value = r.hoy;
+  try {
+    await cargarResultadosDashboard(resFecha && resFecha.value ? resFecha.value : r.hoy);
+  } catch (e) {
+    msg("#inicio-res-msg", e.message || "No se pudo cargar resultados", false);
+  }
 }
 
 function consultarPeriodo(tipo) {
@@ -1772,12 +1828,21 @@ async function guardarFactor() {
 }
 
 /* ------------------------------------------------------------------ límites */
-let LIMITE_CAJERAS = [];
 let LIMITE_EDICION = null;
 function numeros00a99(extra) {
   let html = extra || "";
   for (let n = 0; n < 100; n++) html += `<option value="${String(n).padStart(2, "0")}">${String(n).padStart(2, "0")}</option>`;
   return html;
+}
+function pintarBanqueraLimite() {
+  const caja = $("#lim-banquera");
+  if (!caja) return;
+  if (!YO) {
+    caja.textContent = "Banquera: —";
+    return;
+  }
+  const etiqueta = YO.nombre || YO.usuario || "Administrador";
+  caja.textContent = `Banquera: ${etiqueta}`;
 }
 async function cargarLimites() {
   if (!$("#lim-qn-numero").options.length) {
@@ -1790,30 +1855,15 @@ async function cargarLimites() {
     $("#lim-tr-b").innerHTML = numeros00a99();
     $("#lim-tr-c").innerHTML = numeros00a99();
   }
-  const elegido = $("#lim-sucursal").value;
-  $("#lim-sucursal").innerHTML = opciones(SUCURSALES, (s) => s.id, (s) => `${s.codigo} — ${s.nombre}`);
-  if (elegido) $("#lim-sucursal").value = elegido;
-  LIMITE_CAJERAS = (await api("/usuarios")).filter((u) => u.rol === "operador");
-  pintarCajerasLimite();
+  pintarBanqueraLimite();
   await pintarLimites();
 }
-function pintarCajerasLimite() {
-  const lista = LIMITE_CAJERAS.filter((u) => String(u.sucursal_id) === String($("#lim-sucursal").value));
-  const elegido = $("#lim-cajera").value;
-  $("#lim-cajera").innerHTML = lista.length
-    ? opciones(lista, (u) => u.id, (u) => `${u.nombre} (${u.usuario})`)
-    : '<option value="">No hay cajeras en esta sucursal</option>';
-  if (elegido) $("#lim-cajera").value = elegido;
-}
 async function pintarLimites() {
-  const suc = $("#lim-sucursal").value;
-  const cajera = $("#lim-cajera").value;
   const q = new URLSearchParams();
-  if (suc) q.set("sucursal_id", suc);
-  if (cajera) q.set("usuario_id", cajera);
+  if (YO && YO.id) q.set("banquera_id", String(YO.id));
   const filas = await api("/limites-cajera?" + q.toString());
-  tabla("#lim-tabla", ["Cajera", "Tipo", "Lotería", "Número", "Máximo del día", "Acciones"],
-    filas.map((l) => `<tr><td>${esc(l.cajera)}</td><td>${esc(l.tipo)}</td><td>${esc(l.sorteo)}</td>
+  tabla("#lim-tabla", ["Banquera", "Tipo", "Lotería", "Número", "Máximo del día", "Acciones"],
+    filas.map((l) => `<tr><td>${esc(l.banquera || YO && YO.nombre || "—")}</td><td>${esc(l.tipo)}</td><td>${esc(l.sorteo)}</td>
       <td>${esc(l.numero)}</td><td>${fmt(l.monto_max_acumulado)}</td>
       <td><button class="btn fila" data-editar-limite="${l.id}">Editar</button>
       <button class="btn fila" data-borrar-limite="${l.id}">Eliminar</button></td></tr>`));
@@ -1823,7 +1873,6 @@ async function pintarLimites() {
 }
 function editarLimite(l) {
   LIMITE_EDICION = l.id;
-  $("#lim-cajera").value = String(l.usuario_id);
   const partes = String(l.clave_numero || "").split("-");
   if (l.tipo === "PL") {
     $("#lim-pl-loteria").value = String(l.sorteo_id);
@@ -1859,12 +1908,11 @@ function editarLimite(l) {
     $("#lim-qn-numero").value = l.clave_numero;
     $("#lim-qn-monto").value = l.monto_max_acumulado;
   }
-  msg("#lim-msg", "Editando el límite. Guarde para reemplazarlo.", true);
+  msg("#lim-msg", "Editando el límite compartido. Guarde para reemplazarlo.", true);
 }
 async function guardarLimiteCajera(tipo) {
-  const cajera = $("#lim-cajera").value;
-  if (!cajera) throw new Error("Seleccione una cajera");
-  const cuerpo = { usuario_id: Number(cajera), tipo, id: LIMITE_EDICION, sorteo2_id: 0 };
+  // Sin cajera: el servidor aplica el tope a toda la banquera.
+  const cuerpo = { tipo, id: LIMITE_EDICION, sorteo2_id: 0 };
   if (tipo === "QN") {
     cuerpo.sorteo_id = Number($("#lim-qn-loteria").value);
     cuerpo.numeros = $("#lim-qn-numero").value;
@@ -1896,7 +1944,7 @@ async function guardarLimiteCajera(tipo) {
   if (!cuerpo.monto_max_acumulado || cuerpo.monto_max_acumulado <= 0) throw new Error("Indique el monto máximo");
   await post("/limites-cajera", cuerpo);
   LIMITE_EDICION = null;
-  msg("#lim-msg", "Límite guardado. Cada combinación conserva su propio máximo del día.", true);
+  msg("#lim-msg", "Límite compartido guardado para todas las cajeras de esta banquera.", true);
   await pintarLimites();
 }
 async function borrarLimiteCajera(id) {
@@ -2690,8 +2738,15 @@ function rvrCeldasRecargas(bloque, resultadoTotal) {
     <td>${rvrMonto(rec.neto)}</td><td>${rvrMonto(resultadoTotal)}</td>`;
 }
 
+function rvrTotalBancas(datos) {
+  const n = Number(datos && datos.total && datos.total.bancas);
+  return Number.isFinite(n) ? n : 0;
+}
+
 function rvrFilasPlanas(datos) {
+  // Una banca: solo «Total» (sin Sub-Total duplicado). Varias: subtotales + total.
   const filas = [];
+  const varias = rvrTotalBancas(datos) > 1;
   for (const g of (datos.grupos || [])) {
     filas.push({ tipo: "grupo", grupo: g });
     for (const b of (g.bancas || [])) {
@@ -2703,7 +2758,7 @@ function rvrFilasPlanas(datos) {
         }
       }
     }
-    filas.push({ tipo: "subtotal", grupo: g });
+    if (varias) filas.push({ tipo: "subtotal", grupo: g });
   }
   filas.push({ tipo: "total", total: datos.total });
   filas.push({ tipo: "total_bancas", total: datos.total });
@@ -2821,6 +2876,35 @@ function rvrHtmlDocumento(datos, filas, buscar) {
   return rvrResaltar(html, buscar || "");
 }
 
+function rvrPaginasVisor(planas) {
+  // El pie (Total [+ Sub-Total final] + Total de Bancas + Promedio) viaja junto.
+  const cierreTipos = new Set(["total", "total_bancas", "promedio"]);
+  const cuerpo = [];
+  const cierre = [];
+  for (const f of planas) {
+    if (cierreTipos.has(f.tipo)) cierre.push(f);
+    else cuerpo.push(f);
+  }
+  if (
+    cuerpo.length
+    && cuerpo[cuerpo.length - 1].tipo === "subtotal"
+    && cierre.length
+    && cierre[0].tipo === "total"
+  ) {
+    cierre.unshift(cuerpo.pop());
+  }
+  const por = Math.max(1, RVR.porPagina);
+  const pags = [];
+  for (let i = 0; i < cuerpo.length; i += por) pags.push(cuerpo.slice(i, i + por));
+  if (!pags.length) pags.push([]);
+  if (pags[pags.length - 1].length + cierre.length <= por) {
+    pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);
+  } else {
+    pags.push(cierre.slice());
+  }
+  return pags;
+}
+
 function renderVentasResumido() {
   const hoja = $("#rvr-hoja");
   const visor = $("#rvr-visor");
@@ -2829,14 +2913,11 @@ function renderVentasResumido() {
   rvrMarcarVisor(true);
   const d = RVR.datos;
   const planas = rvrFilasPlanas(d).filter((f) => rvrCoincideBusqueda(f, RVR.buscar));
-  const cuerpo = planas.filter((f) => ["grupo", "banca", "cajero", "comision_cajeras", "subtotal"].includes(f.tipo));
-  const cierre = planas.filter((f) => ["total", "total_bancas", "promedio"].includes(f.tipo));
-  const totalPag = Math.max(1, Math.ceil(Math.max(cuerpo.length, 1) / RVR.porPagina));
+  const pags = rvrPaginasVisor(planas);
+  const totalPag = Math.max(1, pags.length);
   if (RVR.pagina > totalPag) RVR.pagina = totalPag;
   if (RVR.pagina < 1) RVR.pagina = 1;
-  const ini = (RVR.pagina - 1) * RVR.porPagina;
-  let paginaFilas = cuerpo.slice(ini, ini + RVR.porPagina);
-  if (RVR.pagina === totalPag) paginaFilas = paginaFilas.concat(cierre);
+  const paginaFilas = pags[RVR.pagina - 1] || [];
   hoja.innerHTML = rvrHtmlDocumento(d, paginaFilas, RVR.buscar);
   hoja.dataset.zoom = String(RVR.zoom);
   rvrAjustarMarcoZoom();
@@ -3835,6 +3916,11 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#ini-ayer").addEventListener("click", () => consultarPeriodo("ayer").catch((e) => msg("#inicio-msg", e.message, false)));
   $("#ini-quince").addEventListener("click", () => consultarPeriodo("quince").catch((e) => msg("#inicio-msg", e.message, false)));
   $("#ini-consultar").addEventListener("click", () => cargarInicio($("#ini-desde").value, $("#ini-hasta").value, null).catch((e) => msg("#inicio-msg", e.message, false)));
+  if ($("#ini-res-fecha")) {
+    $("#ini-res-fecha").addEventListener("change", () => {
+      cargarResultadosDashboard($("#ini-res-fecha").value).catch((e) => msg("#inicio-res-msg", e.message, false));
+    });
+  }
   $("#btn-login").addEventListener("click", entrar);
   $("#login-clave").addEventListener("keydown", (e) => { if (e.key === "Enter") entrar(); });
   $("#btn-salir").addEventListener("click", salir);
@@ -3905,8 +3991,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-sor-limpiar").addEventListener("click", limpiarSorteo);
   $("#tab-tipo").addEventListener("change", actualizarClavesTabla);
   $("#btn-tab-guardar").addEventListener("click", guardarFactor);
-  $("#lim-sucursal").addEventListener("change", () => { pintarCajerasLimite(); pintarLimites().catch(() => {}); });
-  $("#lim-cajera").addEventListener("change", () => pintarLimites().catch(() => {}));
   $("#btn-lim-qn").addEventListener("click", () => guardarLimiteCajera("QN").catch((e) => msg("#lim-msg", e.message, false)));
   $("#btn-lim-pl").addEventListener("click", () => guardarLimiteCajera("PL").catch((e) => msg("#lim-msg", e.message, false)));
   $("#btn-lim-sp").addEventListener("click", () => guardarLimiteCajera("SP").catch((e) => msg("#lim-msg", e.message, false)));

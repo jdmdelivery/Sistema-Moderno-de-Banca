@@ -195,8 +195,13 @@ class LimiteVenta(Base):
 
 
 class LimiteCajera(Base):
-    """Tope de una cajera. sorteo_id 0 = todas las loterías. clave * = cada número por separado.
-    SP usa sorteo_id + sorteo2_id (par ordenado); 0+0 = cualquier cruce de loterías."""
+    """Tope de banquera (compartido entre sus cajeras).
+
+    sorteo_id 0 = todas las loterías. clave * = cada número por separado.
+    SP usa sorteo_id + sorteo2_id (par ordenado); 0+0 = cualquier cruce.
+    banquera_id = admin que configuró el tope; el acumulado se comparte
+    entre todas las cajeras de esa banquera (también en bancas distintas).
+    """
 
     __tablename__ = "limites_cajera"
     __table_args__ = (
@@ -208,6 +213,7 @@ class LimiteCajera(Base):
     id = Column(Integer, primary_key=True)
     usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
     sucursal_id = Column(Integer, ForeignKey("sucursales.id"), nullable=False, index=True)
+    banquera_id = Column(Integer, ForeignKey("usuarios.id"), index=True)
     sorteo_id = Column(Integer, nullable=False, default=0)
     sorteo2_id = Column(Integer, nullable=False, default=0)
     tipo_jugada_id = Column(Integer, ForeignKey("tipos_jugada.id"), nullable=False)
