@@ -1,4 +1,6 @@
 fastapi==0.163.0
+# FastAPI 0.163 telemetría llama get_logger posicional; 1.46 lo rompe y /health da 500.
+opentelemetry-api>=1.44,<1.46
 uvicorn[standard]==0.54.0
 SQLAlchemy==2.1.8
 pydantic==2.14.3

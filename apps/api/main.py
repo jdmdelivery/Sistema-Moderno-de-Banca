@@ -37,7 +37,12 @@ from .security import hash_clave, hash_token, nuevo_token, verificar_clave
 
 configurar()
 
-app = FastAPI(title="Sistema de Banca Moderna", version="1.0-etapa2")
+app = FastAPI(
+    title="Sistema de Banca Moderna",
+    version="1.0-etapa2",
+    # Evita 500 en /health si opentelemetry-api>=1.46 se cuela en el build.
+    telemetry={"tracing": False, "metrics": False, "logs": False},
+)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
