@@ -1197,3 +1197,6 @@ def test_visor_js_omite_subtotal_con_una_banca():
     assert "function rvrPaginasVisor" in js
     assert "function rvrBancaPropiaId" in js
     assert "const propia = rvrBancaPropiaId();" in js
+    # Pie pegado a la última página; cajeros con RECARGAS en $0.00 como el PDF.
+    assert "pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);" in js
+    assert "rvrCeldasRecargas(vacioRec, \"0.00\")" in js

@@ -75,7 +75,7 @@ def test_dashboard_html_incluye_seccion_resultados():
     assert "pintarResultadosDashboard" in js
     assert "errorResultadosDashboard" in js
     assert "America/Santo_Domingo" in js
-    assert "rvr-dashboard-1" in html
+    assert "rvr-visor-1" in html
     assert "/resultados/tablero" in js
     assert "ini-res-abierta" in css
     assert "inicio-res-scroll" in css
@@ -85,7 +85,7 @@ def test_dashboard_html_incluye_seccion_resultados():
     assert "Pendiente de resultado" in js
     assert "inicio-res-scroll" in js
     sw = (raiz / "apps" / "web" / "sw.js").read_text(encoding="utf-8")
-    assert "v17-rvr-dashboard" in sw
+    assert "v18-rvr-visor" in sw
 
 
 def test_estado_vista_helper():

@@ -2834,6 +2834,7 @@ function rvrHtmlDocumento(datos, filas, buscar) {
       </tr>`;
     } else if (f.tipo === "cajero") {
       const c = f.cajero;
+      // Misma rejilla que el PDF: RECARGAS en $0.00 (no celdas vacías que rompen la vista).
       cuerpo += `<tr class="banca">
         <td class="izq">&nbsp;&nbsp;Cajero: ${esc(c.nombre)}</td>
         <td>${rvrMonto(c.venta)}</td>
@@ -2841,14 +2842,15 @@ function rvrHtmlDocumento(datos, filas, buscar) {
         <td>${rvrMonto(c.neto)}</td>
         <td>${rvrMonto(c.premios)}</td>
         <td>${rvrMonto(c.resultado)}</td>
-        <td></td><td></td><td></td><td></td>
+        ${rvrCeldasRecargas(vacioRec, "0.00")}
       </tr>`;
     } else if (f.tipo === "comision_cajeras") {
       cuerpo += `<tr class="banca">
         <td class="izq">&nbsp;&nbsp;Total comisión de cajeras</td>
         <td></td>
         <td>${rvrMonto(f.monto)}</td>
-        <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td>
+        ${rvrCeldasRecargas(vacioRec, "0.00")}
       </tr>`;
     } else if (f.tipo === "subtotal") {
       const s = f.grupo.subtotal;
@@ -2899,7 +2901,8 @@ function rvrHtmlDocumento(datos, filas, buscar) {
 }
 
 function rvrPaginasVisor(planas) {
-  // El pie (Total [+ Sub-Total final] + Total de Bancas + Promedio) viaja junto.
+  // El pie (Total [+ Sub-Total final] + Total de Bancas + Promedio) viaja junto
+  // y nunca queda solo en una página (como en el PDF).
   const cierreTipos = new Set(["total", "total_bancas", "promedio"]);
   const cuerpo = [];
   const cierre = [];
@@ -2919,11 +2922,8 @@ function rvrPaginasVisor(planas) {
   const pags = [];
   for (let i = 0; i < cuerpo.length; i += por) pags.push(cuerpo.slice(i, i + por));
   if (!pags.length) pags.push([]);
-  if (pags[pags.length - 1].length + cierre.length <= por) {
-    pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);
-  } else {
-    pags.push(cierre.slice());
-  }
+  // Siempre pega el pie a la última página de contenido (no lo aísla).
+  pags[pags.length - 1] = pags[pags.length - 1].concat(cierre);
   return pags;
 }
 

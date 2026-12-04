@@ -1,6 +1,6 @@
 /* Service worker del Panel. Solo cachea la cáscara estática.
    Nunca guarda tokens, tickets, saldos ni respuestas de la API. */
-const CACHE = "banca-admin-shell-v17-rvr-dashboard";
+const CACHE = "banca-admin-shell-v18-rvr-visor";
 const SHELL = [
   "/",
   "/static/style.css",
